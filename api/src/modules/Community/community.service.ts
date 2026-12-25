@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -6,179 +7,71 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import { In, Repository } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import {
-  CommunityPostEntity,
-  CommunityCommentEntity,
-  CommunityLikeEntity,
-  CommunitySaveEntity,
-} from './community.entities';
-import {
-  BaseResDataI,
+  CommunityCommentLikeRepository,
   CommunityCommentRepository,
   CommunityLikeRepository,
+  CommunityPostKind,
   CommunityPostRepository,
   CommunitySaveRepository,
-  HttpStatusCode,
+  MarketServiceToken,
   NotificationsServiceToken,
   NotificationType,
-  ResponseCode,
-  UserRole,
+  StocksRepository,
   UsersRepository,
 } from 'src/shared';
+import { ok } from 'src/shared/common/response';
 import { AuthUser } from 'src/shared/decorator/current-user.decorator';
+import { MarketService } from '../Market/market.service';
+import { INDEX_SYMBOLS } from '../Market/market.types';
 import { NotificationsService } from '../Notifications/notifications.service';
+import { StockEntity } from '../Stocks/stocks.entities';
 import { UsersEntities } from '../Users/users.entities';
+import { CommunityAccessService, isAdmin } from './community-access.service';
+import {
+  CommunityMember,
+  MEMBER_COLUMNS,
+  toCommunityMember,
+} from './community-member';
+import { CommunityRealtimeService } from './community-realtime.service';
 import {
   CreateCommunityCommentDto,
   CreateCommunityPostDto,
   GetCommunityPostsQueryDto,
+  UpdateCommunityPostDto,
 } from './community.dto';
-import { CommunityRealtimeService } from './community-realtime.service';
+import {
+  CommunityBlockEntity,
+  CommunityCommentEntity,
+  CommunityCommentLikeEntity,
+  CommunityFollowEntity,
+  CommunityGroupEntity,
+  CommunityLikeEntity,
+  CommunityPostEntity,
+  CommunitySaveEntity,
+} from './community.entities';
 import { ServerEvent } from './community.events';
-import { MEMBER_COLUMNS, toCommunityMember } from './community-member';
+import { extractSymbols } from './post-tokens';
 
-const SEED_POSTS: Partial<CommunityPostEntity>[] = [
-  {
-    authorName: 'Vũ Tuấn Anh - CFA',
-    authorAvatar:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    authorRole: 'Trưởng phòng Phân tích Kỹ thuật',
-    authorBadge: 'Chuyên gia',
-    title:
-      'FPT bứt phá đỉnh lịch sử: Triển vọng dòng tiền AI & Chuyển đổi số toàn cầu',
-    content:
-      'FPT vừa hoàn tất mẫu hình Cup & Handle trên đồ thị tuần với thanh khoản gấp 2.5 lần trung bình 20 phiên. Dòng tiền ngoại quay lại gom ròng mạnh mẽ sau thông tin hợp tác bán dẫn. Vùng hỗ trợ cứng quanh 130-132k, kỳ vọng sóng 5 đẩy giá tiệm cận mốc 160k trong Q4/2026.',
-    symbol: 'FPT',
-    stance: 'BUY',
-    targetPrice: 160.0,
-    stopLossPrice: 128.0,
-    category: 'technical',
-    sector: 'Công nghệ',
-    imageUrl:
-      'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=800&auto=format&fit=crop&q=80',
-    likesCount: 128,
-    commentsCount: 2,
-    viewsCount: 1420,
-  },
-  {
-    authorName: 'FinSight AI Analyst',
-    authorAvatar:
-      'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150&auto=format&fit=crop&q=80',
-    authorRole: 'Hệ thống Phân tích AI FinSight',
-    authorBadge: 'AI Analyst',
-    title:
-      'Cảnh báo Tín hiệu Sớm: Nhóm Thép (HPG, HSG) bước vào pha Tích lũy Siêu chu kỳ',
-    content:
-      'Mô hình Wave V6 Deep Learning phát hiện chu kỳ gom hàng của dòng tiền lớn tại nhóm Thép sau khi giá thép HRC thế giới phục hồi 8.5%. Biên lợi nhuận gộp của HPG dự phóng đạt đỉnh mới trong 2 quý tới. Khuyến nghị giải ngân tỷ trọng 30% danh mục.',
-    symbol: 'HPG',
-    stance: 'BUY',
-    targetPrice: 35.5,
-    stopLossPrice: 26.8,
-    category: 'signal',
-    sector: 'Thép & Vật liệu',
-    likesCount: 95,
-    commentsCount: 1,
-    viewsCount: 980,
-  },
-  {
-    authorName: 'Hoàng Yến Nhi',
-    authorAvatar:
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    authorRole: 'Nhà đầu tư Cá nhân VIP',
-    authorBadge: 'VIP Trader',
-    title:
-      'Góc nhìn TCB: Động lực tăng trưởng từ CASA và tín dụng Bất động sản',
-    content:
-      'TCB duy trì tỷ lệ CASA top 1 hệ thống ngân hàng (~40%). Định giá P/B hiện tại 1.1x vẫn đang chiết khấu hấp dẫn so với trung bình 5 năm (1.4x). Dòng tiền cá nhân và tổ chức đang bắt đầu mở vị thế đón đầu kỳ công bố BCTC quý.',
-    symbol: 'TCB',
-    stance: 'BUY',
-    targetPrice: 42.0,
-    stopLossPrice: 32.5,
-    category: 'fundamental',
-    sector: 'Ngân hàng',
-    likesCount: 64,
-    commentsCount: 1,
-    viewsCount: 760,
-  },
-];
+const POPULAR_WINDOW_DAYS = 7;
+const TRENDING_LIMIT = 8;
 
-const SEED_COMMENTS: Record<string, Partial<CommunityCommentEntity>[]> = {
-  FPT: [
-    {
-      authorName: 'Trần Minh Quang',
-      content:
-        'Đồng quan điểm! Nhịp này FPT tích lũy rất chặt chẽ, target 160k hoàn toàn khả thi.',
-      likesCount: 12,
-    },
-    {
-      authorName: 'Lê Thảo My',
-      content:
-        'Khối ngoại vừa gom ròng hơn 150 tỷ phiên hôm qua, xu hướng cực kỳ rõ ràng.',
-      likesCount: 5,
-    },
-  ],
-  HPG: [
-    {
-      authorName: 'Nguyễn Văn Hùng',
-      content:
-        'Dung Quất 2 sắp đi vào vận hành sẽ là động lực tăng trưởng lớn cho HPG!',
-      likesCount: 8,
-    },
-  ],
+/** Người viết hiện tại (tên, ảnh mới nhất); bài cũ không có userId giữ tên đã lưu. */
+type Authors = Map<number, CommunityMember>;
+
+const authorOf = (
+  item: CommunityPostEntity | CommunityCommentEntity,
+  authors: Authors,
+) => {
+  const member = item.userId ? authors.get(item.userId) : undefined;
+  return {
+    userId: item.userId ?? null,
+    authorName: member?.name ?? item.authorName,
+    authorAvatar: member ? member.avatar : (item.authorAvatar ?? null),
+    authorBadge: member?.badge ?? 'Thành viên',
+  };
 };
-
-const ok = <T>(message: string, data: T): BaseResDataI<T> => ({
-  status: HttpStatusCode.OK,
-  code: ResponseCode.SUCCESS,
-  message,
-  data,
-});
-
-function toCommentView(comment: CommunityCommentEntity) {
-  return {
-    id: String(comment.id),
-    postId: String(comment.postId),
-    userId: comment.userId,
-    authorName: comment.authorName,
-    authorAvatar: comment.authorAvatar,
-    content: comment.content,
-    likes: comment.likesCount,
-    createdAt: comment.createdAt,
-  };
-}
-
-type CommentView = ReturnType<typeof toCommentView>;
-
-function toPostView(
-  post: CommunityPostEntity,
-  comments: CommentView[],
-  viewer: { isLiked: boolean; isSaved: boolean },
-) {
-  return {
-    id: String(post.id),
-    userId: post.userId,
-    authorName: post.authorName,
-    authorAvatar: post.authorAvatar,
-    authorRole: post.authorRole,
-    authorBadge: post.authorBadge,
-    title: post.title,
-    content: post.content,
-    symbol: post.symbol,
-    stance: post.stance,
-    targetPrice: post.targetPrice,
-    stopLossPrice: post.stopLossPrice,
-    category: post.category,
-    sector: post.sector,
-    imageUrl: post.imageUrl,
-    likes: post.likesCount,
-    commentsCount: post.commentsCount,
-    viewsCount: post.viewsCount,
-    createdAt: post.createdAt,
-    comments,
-    ...viewer,
-  };
-}
 
 @Injectable()
 export class CommunityService implements OnModuleInit {
@@ -191,70 +84,63 @@ export class CommunityService implements OnModuleInit {
     private readonly commentRepo: Repository<CommunityCommentEntity>,
     @Inject(CommunityLikeRepository)
     private readonly likeRepo: Repository<CommunityLikeEntity>,
+    @Inject(CommunityCommentLikeRepository)
+    private readonly commentLikeRepo: Repository<CommunityCommentLikeEntity>,
     @Inject(CommunitySaveRepository)
     private readonly saveRepo: Repository<CommunitySaveEntity>,
     @Inject(UsersRepository)
     private readonly usersRepo: Repository<UsersEntities>,
-    private readonly realtime: CommunityRealtimeService,
+    @Inject(StocksRepository)
+    private readonly stockRepo: Repository<StockEntity>,
+    @Inject(MarketServiceToken)
+    private readonly market: MarketService,
     @Inject(NotificationsServiceToken)
     private readonly notifications: NotificationsService,
+    private readonly realtime: CommunityRealtimeService,
+    private readonly access: CommunityAccessService,
   ) {}
 
+  /** Bài đăng trước khi có cột `symbols` chỉ lưu một mã trong `symbol`. */
   async onModuleInit() {
-    await this.seedInitialPostsIfEmpty();
-  }
-
-  private async seedInitialPostsIfEmpty() {
     try {
-      if ((await this.postRepo.count()) > 0) return;
-
-      this.logger.log('Seeding initial community posts...');
-      for (const postData of SEED_POSTS) {
-        const saved = await this.postRepo.save(this.postRepo.create(postData));
-        const comments = SEED_COMMENTS[saved.symbol ?? ''] ?? [];
-        if (comments.length > 0) {
-          await this.commentRepo.save(
-            comments.map((comment) => ({ ...comment, postId: saved.id })),
-          );
-        }
-      }
-      this.logger.log('Seeded initial community posts successfully.');
-    } catch (err) {
-      this.logger.error('Failed to seed community posts', err);
+      await this.postRepo.query(
+        `UPDATE community_posts SET symbols = ARRAY[symbol]
+         WHERE symbol IS NOT NULL AND symbols = '{}'`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Bổ sung mã cho bài cũ lỗi: ${(error as Error).message}`,
+      );
     }
   }
 
-  async getPosts(query: GetCommunityPostsQueryDto, viewerId?: number) {
+  // ---- Bài đăng -----------------------------------------------------------
+
+  async getPosts(query: GetCommunityPostsQueryDto, viewer?: AuthUser) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const empty = { posts: [], total: 0, page, limit };
-
-    const qb = this.postRepo
-      .createQueryBuilder('post')
-      .where('post.active = :active', { active: true });
-
-    if (query.category === 'saved') {
-      if (!viewerId) return ok('Danh sách bài viết đã lưu', empty);
-      qb.innerJoin(
-        CommunitySaveEntity,
-        'save',
-        'save.postId = post.id AND save.userId = :viewerId',
-        { viewerId },
-      );
-    } else if (query.category === 'hot') {
-      qb.andWhere('(post.category = :hot OR post.likesCount >= 50)', {
-        hot: 'hot',
-      });
-    } else if (query.category && query.category !== 'all') {
-      qb.andWhere('post.category = :category', { category: query.category });
+    const feed = query.feed ?? 'latest';
+    const needsLogin = ['following', 'watchlist', 'saved'].includes(feed);
+    if (needsLogin && !viewer) {
+      return ok('Danh sách bài viết', { posts: [], total: 0, page, limit });
+    }
+    if (query.groupId) {
+      await this.access.assertCanReadGroup(query.groupId, viewer);
     }
 
-    if (query.sector && query.sector !== 'all') {
-      qb.andWhere('post.sector = :sector', { sector: query.sector });
+    const qb = this.visiblePosts(viewer);
+    // Bài trong nhóm chỉ hiện ở trang nhóm, trừ danh sách bài tự mình lưu.
+    if (query.groupId) {
+      qb.andWhere('post.groupId = :groupId', { groupId: query.groupId });
+    } else if (feed !== 'saved') {
+      qb.andWhere('post.groupId IS NULL');
     }
+    this.applyFeed(qb, feed, viewer);
+
+    if (query.kind) qb.andWhere('post.kind = :kind', { kind: query.kind });
     if (query.symbol) {
-      qb.andWhere('post.symbol = :symbol', {
-        symbol: query.symbol.toUpperCase(),
+      qb.andWhere(':symbol = ANY(post.symbols)', {
+        symbol: query.symbol.trim().toUpperCase(),
       });
     }
     if (query.authorId) {
@@ -263,137 +149,215 @@ export class CommunityService implements OnModuleInit {
     const keyword = query.keyword?.trim().toLowerCase();
     if (keyword) {
       qb.andWhere(
-        '(LOWER(post.title) LIKE :kw OR LOWER(post.content) LIKE :kw OR LOWER(post.symbol) LIKE :kw OR LOWER(post.authorName) LIKE :kw)',
-        { kw: `%${keyword}%` },
+        '(LOWER(post.title) LIKE :kw OR LOWER(post.content) LIKE :kw)',
+        { kw: `%${keyword.replace(/[\\%_]/g, '\\$&')}%` },
       );
     }
 
     const [posts, total] = await qb
-      .orderBy('post.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
-
-    if (posts.length === 0) {
-      return ok('Danh sách bài viết', { ...empty, total });
-    }
-
-    const postIds = posts.map((p) => p.id);
-    const [comments, likedIds, savedIds] = await Promise.all([
-      this.commentRepo.find({
-        where: { postId: In(postIds), active: true },
-        order: { createdAt: 'ASC' },
-      }),
-      this.viewerPostIds(this.likeRepo, postIds, viewerId),
-      this.viewerPostIds(this.saveRepo, postIds, viewerId),
-    ]);
-
-    const commentsByPost = new Map<number, CommentView[]>();
-    for (const comment of comments) {
-      const list = commentsByPost.get(comment.postId) ?? [];
-      list.push(toCommentView(comment));
-      commentsByPost.set(comment.postId, list);
-    }
-
-    return ok('Danh sách bài viết thành công', {
-      posts: posts.map((post) =>
-        toPostView(post, commentsByPost.get(post.id) ?? [], {
-          isLiked: likedIds.has(post.id),
-          isSaved: savedIds.has(post.id),
-        }),
-      ),
+    return ok('Danh sách bài viết', {
+      posts: await this.toPostViews(posts, viewer),
       total,
       page,
       limit,
     });
   }
 
+  async getPost(postId: number, viewer?: AuthUser) {
+    const post = await this.findReadablePost(postId, viewer);
+    const [view] = await this.toPostViews([post], viewer);
+    return ok('Chi tiết bài viết', view);
+  }
+
   async createPost(dto: CreateCommunityPostDto, authUser: AuthUser) {
+    const kind = dto.kind ?? CommunityPostKind.DISCUSSION;
+    this.assertTitle(kind, dto.title);
+    if (dto.groupId) {
+      await this.access.assertCanPostInGroup(dto.groupId, authUser.id);
+    }
     const author = toCommunityMember(await this.findMember(authUser.id));
+    const symbols = await this.resolveSymbols(dto);
 
     const saved = await this.postRepo.save(
       this.postRepo.create({
+        kind,
+        groupId: dto.groupId ?? null,
         userId: author.id,
         authorName: author.name,
         authorAvatar: author.avatar ?? undefined,
         authorRole: author.role,
         authorBadge: author.badge,
-        title: dto.title || undefined,
+        title: dto.title,
         content: dto.content,
-        symbol: dto.symbol || undefined,
+        symbol: symbols[0],
+        symbols,
         stance: dto.stance ?? 'ANALYSIS',
         targetPrice: dto.targetPrice,
         stopLossPrice: dto.stopLossPrice,
-        category: dto.category ?? 'hot',
-        sector: dto.sector,
         imageUrl: dto.imageUrl,
-        likesCount: 1, // the author likes their own post
-        commentsCount: 0,
-        viewsCount: 1,
         createdBy: author.id,
       }),
     );
-    await this.likeRepo.save({ postId: saved.id, userId: author.id });
 
-    // Everyone else receives the post as "not liked/saved by me".
-    this.realtime.broadcast(
-      ServerEvent.POST_CREATED,
-      toPostView(saved, [], { isLiked: false, isSaved: false }),
-    );
-
-    return ok(
-      'Đăng bài viết thành công',
-      toPostView(saved, [], { isLiked: true, isSaved: false }),
-    );
+    // Bài trong nhóm không phát ra kênh chung vì khách cũng nghe được kênh đó.
+    if (!saved.groupId) {
+      this.realtime.broadcast(ServerEvent.POST_CREATED, {
+        id: String(saved.id),
+        kind: saved.kind,
+        userId: saved.userId,
+        symbols: saved.symbols,
+      });
+    }
+    const [view] = await this.toPostViews([saved], authUser);
+    return ok('Đăng bài viết thành công', view);
   }
 
-  async toggleLike(postId: number, userId: number) {
-    await this.findPost(postId);
-
-    const existing = await this.likeRepo.findOne({ where: { postId, userId } });
-    if (existing) {
-      await this.likeRepo.remove(existing);
-      await this.postRepo
-        .createQueryBuilder()
-        .update()
-        .set({ likesCount: () => 'GREATEST("likesCount" - 1, 0)' })
-        .where('id = :postId', { postId })
-        .execute();
-    } else {
-      await this.likeRepo.save({ postId, userId });
-      await this.postRepo.increment({ id: postId }, 'likesCount', 1);
+  async updatePost(
+    postId: number,
+    dto: UpdateCommunityPostDto,
+    authUser: AuthUser,
+  ) {
+    const post = await this.findReadablePost(postId, authUser);
+    if (post.userId !== authUser.id) {
+      throw new ForbiddenException('Bạn chỉ sửa được bài của mình');
     }
-
-    const { likesCount } = await this.findPost(postId);
-    const isLiked = !existing;
-
-    this.realtime.broadcast(ServerEvent.POST_LIKES, {
-      postId: String(postId),
-      likesCount,
+    this.assertTitle(post.kind, dto.title);
+    const symbols = await this.resolveSymbols(dto);
+    await this.postRepo.update(postId, {
+      title: dto.title ?? (null as any),
+      content: dto.content,
+      symbol: symbols[0] ?? (null as any),
+      symbols,
+      stance: dto.stance ?? 'ANALYSIS',
+      targetPrice: dto.targetPrice ?? (null as any),
+      stopLossPrice: dto.stopLossPrice ?? (null as any),
+      imageUrl: dto.imageUrl ?? (null as any),
+      editedAt: new Date(),
+      modifiedBy: authUser.id,
     });
+    return this.getPost(postId, authUser);
+  }
 
-    return ok(isLiked ? 'Đã thả tim bài viết' : 'Đã bỏ tim bài viết', {
+  async deletePost(postId: number, authUser: AuthUser) {
+    const post = await this.findPost(postId);
+    // Chủ nhóm cũng được gỡ bài trong nhóm của mình.
+    const group = post.groupId
+      ? await this.access.findGroup(post.groupId).catch(() => null)
+      : null;
+    if (group?.ownerId !== authUser.id) {
+      this.assertCanModify(post.userId, authUser, 'bài viết');
+    }
+    await this.postRepo.update(postId, { deletedBy: authUser.id });
+    await this.postRepo.softDelete(postId);
+    if (!post.groupId) {
+      this.realtime.broadcast(ServerEvent.POST_DELETED, {
+        postId: String(postId),
+      });
+    }
+    return ok('Đã xóa bài viết', null);
+  }
+
+  async toggleLike(postId: number, authUser: AuthUser) {
+    const post = await this.findReadablePost(postId, authUser);
+    const isLiked = await this.toggleRow(
+      this.likeRepo,
+      { postId, userId: authUser.id },
+      (step) => this.postRepo.increment({ id: postId }, 'likesCount', step),
+    );
+    const { likesCount } = await this.findPost(postId);
+
+    if (!post.groupId) {
+      this.realtime.broadcast(ServerEvent.POST_LIKES, {
+        postId: String(postId),
+        likesCount,
+      });
+    }
+    if (isLiked) {
+      await this.notify(post.userId, authUser.id, {
+        type: NotificationType.LIKE,
+        title: (name) => `${name} đã thích bài viết của bạn`,
+        body: post.title || post.content,
+        postId,
+      });
+    }
+    return ok(isLiked ? 'Đã thích bài viết' : 'Đã bỏ thích bài viết', {
       isLiked,
       likesCount,
     });
   }
 
-  async toggleSave(postId: number, userId: number) {
-    await this.findPost(postId);
+  async toggleSave(postId: number, authUser: AuthUser) {
+    await this.findReadablePost(postId, authUser);
+    const isSaved = await this.toggleRow(this.saveRepo, {
+      postId,
+      userId: authUser.id,
+    });
+    return ok(isSaved ? 'Đã lưu bài viết' : 'Đã bỏ lưu bài viết', { isSaved });
+  }
 
-    const existing = await this.saveRepo.findOne({ where: { postId, userId } });
-    if (existing) {
-      await this.saveRepo.remove(existing);
-    } else {
-      await this.saveRepo.save({ postId, userId });
-    }
-
-    const isSaved = !existing;
+  /** Mã được nhắc nhiều nhất trong tuần, kèm tỷ lệ bài Tích cực/Tiêu cực. */
+  async trendingSymbols() {
+    const rows: {
+      symbol: string;
+      posts: number;
+      positive: number;
+      negative: number;
+    }[] = await this.postRepo.query(
+      `SELECT s.symbol,
+              COUNT(*)::int AS posts,
+              COUNT(*) FILTER (WHERE p.stance = 'BUY')::int AS positive,
+              COUNT(*) FILTER (WHERE p.stance = 'SELL')::int AS negative
+       FROM community_posts p CROSS JOIN LATERAL unnest(p.symbols) AS s(symbol)
+       WHERE p."deletedAt" IS NULL AND p.active AND p."groupId" IS NULL
+         AND p."createdAt" >= $1
+       GROUP BY s.symbol
+       ORDER BY posts DESC, s.symbol
+       LIMIT $2`,
+      [this.daysAgo(POPULAR_WINDOW_DAYS), TRENDING_LIMIT],
+    );
+    const quotes = await this.market.getQuotesFor(rows.map((r) => r.symbol));
     return ok(
-      isSaved
-        ? 'Đã lưu bài viết vào danh sách quan tâm'
-        : 'Đã hủy lưu bài viết',
-      { isSaved },
+      'Mã được thảo luận nhiều',
+      rows.map((row) => {
+        const quote = quotes.get(row.symbol);
+        return {
+          ...row,
+          name: this.market.stockName(row.symbol).name,
+          price: quote?.price ?? null,
+          change: quote?.change ?? null,
+        };
+      }),
+    );
+  }
+
+  // ---- Bình luận ----------------------------------------------------------
+
+  async getComments(postId: number, viewer?: AuthUser) {
+    await this.findReadablePost(postId, viewer);
+    const qb = this.commentRepo
+      .createQueryBuilder('comment')
+      .where('comment.postId = :postId', { postId })
+      .andWhere('comment.active = true')
+      .orderBy('comment.id', 'ASC')
+      .take(500);
+    this.hideBlocked(qb, 'comment', viewer);
+    const comments = await qb.getMany();
+
+    const [authors, liked] = await Promise.all([
+      this.loadAuthors(comments),
+      this.likedCommentIds(
+        comments.map((comment) => comment.id),
+        viewer,
+      ),
+    ]);
+    return ok(
+      'Danh sách bình luận',
+      comments.map((comment) =>
+        this.toCommentView(comment, authors, liked.has(comment.id)),
+      ),
     );
   }
 
@@ -402,77 +366,384 @@ export class CommunityService implements OnModuleInit {
     dto: CreateCommunityCommentDto,
     authUser: AuthUser,
   ) {
-    const post = await this.findPost(postId);
+    const post = await this.findReadablePost(postId, authUser);
+    if (post.groupId) {
+      await this.access.assertCanPostInGroup(post.groupId, authUser.id);
+    }
+    const replied = dto.parentId
+      ? await this.findComment(dto.parentId)
+      : undefined;
+    if (replied && replied.postId !== postId) {
+      throw new BadRequestException('Bình luận không thuộc bài viết này');
+    }
+    await this.access.assertNotBlocked(authUser.id, replied?.userId);
     const author = toCommunityMember(await this.findMember(authUser.id));
 
     const saved = await this.commentRepo.save(
       this.commentRepo.create({
         postId,
+        // Chỉ lồng một cấp: trả lời một câu trả lời vẫn nằm dưới bình luận gốc.
+        parentId: replied ? (replied.parentId ?? replied.id) : null,
         userId: author.id,
         authorName: author.name,
         authorAvatar: author.avatar ?? undefined,
         content: dto.content,
-        likesCount: 0,
         createdBy: author.id,
       }),
     );
     await this.postRepo.increment({ id: postId }, 'commentsCount', 1);
+    const { commentsCount } = await this.findPost(postId);
 
-    const comment = toCommentView(saved);
-    this.realtime.broadcast(ServerEvent.COMMENT_CREATED, comment);
-    if (post.userId && post.userId !== author.id) {
-      await this.notifications.create({
-        userId: post.userId,
-        type: NotificationType.COMMENT,
-        title: `${author.name} đã bình luận bài viết của bạn`.slice(0, 255),
-        body: dto.content.slice(0, 200),
-        link: '/cong-dong',
-      });
+    const view = {
+      ...this.toCommentView(saved, new Map([[author.id, author]]), false),
+      commentsCount,
+    };
+    if (!post.groupId) {
+      this.realtime.broadcast(ServerEvent.COMMENT_CREATED, view);
     }
 
-    return ok('Đã gửi bình luận thành công', comment);
+    if (replied) {
+      await this.notify(replied.userId, authUser.id, {
+        type: NotificationType.REPLY,
+        title: (name) => `${name} đã trả lời bình luận của bạn`,
+        body: dto.content,
+        postId,
+      });
+    }
+    // Người vừa được báo "trả lời" không cần nhận thêm báo "bình luận".
+    if (post.userId !== replied?.userId) {
+      await this.notify(post.userId, authUser.id, {
+        type: NotificationType.COMMENT,
+        title: (name) => `${name} đã bình luận bài viết của bạn`,
+        body: dto.content,
+        postId,
+      });
+    }
+    return ok('Đã gửi bình luận', view);
+  }
+
+  async toggleCommentLike(commentId: number, authUser: AuthUser) {
+    const comment = await this.findComment(commentId);
+    await this.findReadablePost(comment.postId, authUser);
+    await this.access.assertNotBlocked(authUser.id, comment.userId);
+    const isLiked = await this.toggleRow(
+      this.commentLikeRepo,
+      { commentId, userId: authUser.id },
+      (step) =>
+        this.commentRepo.increment({ id: commentId }, 'likesCount', step),
+    );
+    const { likesCount } = await this.findComment(commentId);
+    return ok(isLiked ? 'Đã thích bình luận' : 'Đã bỏ thích bình luận', {
+      isLiked,
+      likesCount,
+    });
   }
 
   async deleteComment(commentId: number, authUser: AuthUser) {
-    const comment = await this.commentRepo.findOne({
-      where: { id: commentId },
-    });
-    if (!comment) throw new NotFoundException('Bình luận không tồn tại');
+    const comment = await this.findComment(commentId);
     this.assertCanModify(comment.userId, authUser, 'bình luận');
 
-    await this.commentRepo.update(commentId, { deletedBy: authUser.id });
-    await this.commentRepo.softDelete(commentId);
+    // Xóa bình luận gốc thì các câu trả lời bên dưới cũng không còn ngữ cảnh.
+    const result = await this.commentRepo.softDelete([
+      commentId,
+      ...(
+        await this.commentRepo.find({
+          where: { parentId: commentId },
+          select: { id: true },
+        })
+      ).map((reply) => reply.id),
+    ]);
     await this.postRepo
       .createQueryBuilder()
       .update()
-      .set({ commentsCount: () => 'GREATEST("commentsCount" - 1, 0)' })
-      .where('id = :postId', { postId: comment.postId })
+      .set({ commentsCount: () => 'GREATEST("commentsCount" - :removed, 0)' })
+      .where('id = :postId', {
+        postId: comment.postId,
+        removed: result.affected ?? 1,
+      })
       .execute();
-
-    this.realtime.broadcast(ServerEvent.COMMENT_DELETED, {
+    const post = await this.postRepo.findOneBy({ id: comment.postId });
+    const payload = {
       postId: String(comment.postId),
       commentId: String(commentId),
-    });
-
-    return ok('Đã xóa bình luận', null);
+      commentsCount: post?.commentsCount ?? 0,
+    };
+    if (post && !post.groupId) {
+      this.realtime.broadcast(ServerEvent.COMMENT_DELETED, payload);
+    }
+    return ok('Đã xóa bình luận', payload);
   }
 
-  async deletePost(postId: number, authUser: AuthUser) {
+  async findReadablePost(postId: number, viewer?: AuthUser) {
     const post = await this.findPost(postId);
-    this.assertCanModify(post.userId, authUser, 'bài viết');
+    await this.access.assertCanReadPost(post, viewer);
+    return post;
+  }
 
-    await this.postRepo.update(postId, { deletedBy: authUser.id });
-    await this.postRepo.softDelete(postId);
+  async findComment(commentId: number) {
+    const comment = await this.commentRepo.findOneBy({ id: commentId });
+    if (!comment) throw new NotFoundException('Bình luận không tồn tại');
+    return comment;
+  }
 
-    this.realtime.broadcast(ServerEvent.POST_DELETED, {
-      postId: String(postId),
+  // ---- Nội bộ -------------------------------------------------------------
+
+  private visiblePosts(viewer?: AuthUser) {
+    const qb = this.postRepo
+      .createQueryBuilder('post')
+      .where('post.active = true');
+    this.hideBlocked(qb, 'post', viewer);
+    return qb;
+  }
+
+  /** Ẩn nội dung của người mình chặn và người đã chặn mình. */
+  private hideBlocked(
+    qb: SelectQueryBuilder<any>,
+    alias: 'post' | 'comment',
+    viewer?: AuthUser,
+  ) {
+    if (!viewer || isAdmin(viewer)) return;
+    const blocked = qb
+      .subQuery()
+      .select('1')
+      .from(CommunityBlockEntity, 'block')
+      .where(
+        `(block.blockerId = :viewerId AND block.blockedId = ${alias}.userId)
+         OR (block.blockedId = :viewerId AND block.blockerId = ${alias}.userId)`,
+      )
+      .getQuery();
+    qb.andWhere(`NOT EXISTS ${blocked}`, { viewerId: viewer.id });
+  }
+
+  private applyFeed(
+    qb: SelectQueryBuilder<CommunityPostEntity>,
+    feed: NonNullable<GetCommunityPostsQueryDto['feed']>,
+    viewer?: AuthUser,
+  ) {
+    if (feed === 'popular') {
+      qb.andWhere('post.createdAt >= :since', {
+        since: this.daysAgo(POPULAR_WINDOW_DAYS),
+      })
+        .addSelect('post.likesCount + 2 * post.commentsCount', 'popularity')
+        .orderBy('popularity', 'DESC')
+        .addOrderBy('post.id', 'DESC');
+      return;
+    }
+    qb.orderBy('post.id', 'DESC');
+    if (!viewer) return;
+
+    const params = { feedUserId: viewer.id };
+    if (feed === 'following') {
+      const following = qb
+        .subQuery()
+        .select('follow.followingId')
+        .from(CommunityFollowEntity, 'follow')
+        .where('follow.followerId = :feedUserId')
+        .getQuery();
+      qb.andWhere(`post.userId IN ${following}`, params);
+    } else if (feed === 'watchlist') {
+      const watchlist = qb
+        .subQuery()
+        .select('member.watchList')
+        .from(UsersEntities, 'member')
+        .where('member.id = :feedUserId')
+        .getQuery();
+      // jsonb_exists_any là dạng hàm của toán tử ?|, tránh nhầm với tham số ?.
+      qb.andWhere(
+        `jsonb_exists_any(${watchlist}, post.symbols::text[])`,
+        params,
+      );
+    } else if (feed === 'saved') {
+      const saved = qb
+        .subQuery()
+        .select('save.postId')
+        .from(CommunitySaveEntity, 'save')
+        .where('save.userId = :feedUserId')
+        .getQuery();
+      qb.andWhere(`post.id IN ${saved}`, params);
+      // Nhóm đã xóa, hoặc nhóm kín mà mình đã rời, thì không xem được nữa.
+      qb.andWhere(
+        `(post.groupId IS NULL OR EXISTS (
+          SELECT 1 FROM community_groups g
+          WHERE g.id = post.groupId AND g."deletedAt" IS NULL
+            AND (NOT g."isPrivate" OR EXISTS (
+              SELECT 1 FROM community_group_members m
+              WHERE m."groupId" = g.id AND m."userId" = :feedUserId
+                AND m.status = 'MEMBER'))))`,
+      );
+    }
+  }
+
+  private assertTitle(kind: CommunityPostKind, title?: string) {
+    if (kind === CommunityPostKind.ARTICLE && !title) {
+      throw new BadRequestException('Bài viết cần có tiêu đề');
+    }
+  }
+
+  /** Mã trong tiêu đề, nội dung và ô gắn mã; bỏ mã không có trên sàn. */
+  private async resolveSymbols(dto: UpdateCommunityPostDto) {
+    const symbols = extractSymbols(
+      dto.symbol && `$${dto.symbol}`,
+      dto.title,
+      dto.content,
+    );
+    if (symbols.length === 0) return [];
+    const listed = await this.stockRepo.find({
+      where: { code: In(symbols) },
+      select: { id: true, code: true },
     });
+    const known = new Set([
+      ...INDEX_SYMBOLS,
+      ...listed.map((stock) => stock.code.toUpperCase()),
+    ]);
+    return symbols.filter((symbol) => known.has(symbol));
+  }
 
-    return ok('Đã xóa bài viết', null);
+  /**
+   * Bật/tắt một dòng thích hoặc lưu. Bộ đếm chỉ đổi khi dòng thật sự được thêm
+   * hay xóa, nên bấm liên tục hoặc mở nhiều tab không làm sai số.
+   */
+  private async toggleRow(
+    repo: Repository<any>,
+    row: Record<string, number>,
+    count?: (step: 1 | -1) => Promise<unknown>,
+  ): Promise<boolean> {
+    const removed = await repo.delete(row);
+    if (removed.affected) {
+      await count?.(-1);
+      return false;
+    }
+    const inserted = await repo
+      .createQueryBuilder()
+      .insert()
+      .values(row)
+      .orIgnore()
+      .returning('id')
+      .execute();
+    if ((inserted.raw as unknown[]).length > 0) await count?.(1);
+    return true;
+  }
+
+  private async toPostViews(posts: CommunityPostEntity[], viewer?: AuthUser) {
+    if (posts.length === 0) return [];
+    const ids = posts.map((post) => post.id);
+    const groupIds = [
+      ...new Set(posts.flatMap((post) => (post.groupId ? [post.groupId] : []))),
+    ];
+    const [authors, liked, saved, groups] = await Promise.all([
+      this.loadAuthors(posts),
+      this.viewerPostIds(this.likeRepo, ids, viewer),
+      this.viewerPostIds(this.saveRepo, ids, viewer),
+      groupIds.length
+        ? this.postRepo.manager.find(CommunityGroupEntity, {
+            where: { id: In(groupIds) },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve<CommunityGroupEntity[]>([]),
+    ]);
+    const groupNames = new Map(groups.map((group) => [group.id, group.name]));
+
+    return posts.map((post) => ({
+      id: String(post.id),
+      kind: post.kind,
+      ...authorOf(post, authors),
+      groupId: post.groupId ?? null,
+      groupName: post.groupId ? (groupNames.get(post.groupId) ?? null) : null,
+      title: post.title ?? null,
+      content: post.content,
+      symbol: post.symbol ?? null,
+      symbols: post.symbols,
+      stance: post.stance,
+      targetPrice: post.targetPrice ?? null,
+      stopLossPrice: post.stopLossPrice ?? null,
+      imageUrl: post.imageUrl ?? null,
+      likes: post.likesCount,
+      commentsCount: post.commentsCount,
+      createdAt: post.createdAt,
+      editedAt: post.editedAt ?? null,
+      isLiked: liked.has(post.id),
+      isSaved: saved.has(post.id),
+    }));
+  }
+
+  private toCommentView(
+    comment: CommunityCommentEntity,
+    authors: Authors,
+    isLiked: boolean,
+  ) {
+    return {
+      id: String(comment.id),
+      postId: String(comment.postId),
+      parentId: comment.parentId ? String(comment.parentId) : null,
+      ...authorOf(comment, authors),
+      content: comment.content,
+      likes: comment.likesCount,
+      isLiked,
+      createdAt: comment.createdAt,
+    };
+  }
+
+  private async loadAuthors(
+    items: (CommunityPostEntity | CommunityCommentEntity)[],
+  ): Promise<Authors> {
+    const ids = [
+      ...new Set(items.flatMap((item) => (item.userId ? [item.userId] : []))),
+    ];
+    if (ids.length === 0) return new Map();
+    const users = await this.usersRepo.find({
+      where: { id: In(ids) },
+      select: MEMBER_COLUMNS,
+    });
+    return new Map(users.map((user) => [user.id, toCommunityMember(user)]));
+  }
+
+  private async viewerPostIds(
+    repo: Repository<CommunityLikeEntity | CommunitySaveEntity>,
+    postIds: number[],
+    viewer?: AuthUser,
+  ): Promise<Set<number>> {
+    if (!viewer) return new Set();
+    const rows = await repo.find({
+      where: { postId: In(postIds), userId: viewer.id },
+      select: { id: true, postId: true },
+    });
+    return new Set(rows.map((row) => row.postId));
+  }
+
+  private async likedCommentIds(commentIds: number[], viewer?: AuthUser) {
+    if (!viewer || commentIds.length === 0) return new Set<number>();
+    const rows = await this.commentLikeRepo.find({
+      where: { commentId: In(commentIds), userId: viewer.id },
+      select: { id: true, commentId: true },
+    });
+    return new Set(rows.map((row) => row.commentId));
+  }
+
+  /** Báo cho chủ nội dung; không tự báo cho chính mình. */
+  private async notify(
+    recipientId: number | null | undefined,
+    actorId: number,
+    message: {
+      type: NotificationType;
+      title: (actorName: string) => string;
+      body: string;
+      postId: number;
+    },
+  ) {
+    if (!recipientId || recipientId === actorId) return;
+    const actor = toCommunityMember(await this.findMember(actorId));
+    const link = `/cong-dong/bai-viet/${message.postId}`;
+    await this.notifications.createOnce({
+      userId: recipientId,
+      type: message.type,
+      title: message.title(actor.name).slice(0, 255),
+      body: message.body.slice(0, 200),
+      link,
+    });
   }
 
   private async findPost(postId: number) {
-    const post = await this.postRepo.findOne({ where: { id: postId } });
+    const post = await this.postRepo.findOneBy({ id: postId });
     if (!post) throw new NotFoundException('Bài viết không tồn tại');
     return post;
   }
@@ -486,28 +757,19 @@ export class CommunityService implements OnModuleInit {
     return user;
   }
 
-  /** Only the author or an administrator may change a post or comment. */
+  /** Chỉ tác giả hoặc quản trị viên được xóa. */
   private assertCanModify(
     ownerId: number | null | undefined,
     authUser: AuthUser,
     what: string,
   ) {
     const isOwner = ownerId != null && ownerId === authUser.id;
-    if (!isOwner && authUser.role !== UserRole.ADMIN) {
+    if (!isOwner && !isAdmin(authUser)) {
       throw new ForbiddenException(`Bạn không có quyền xóa ${what} này`);
     }
   }
 
-  private async viewerPostIds(
-    repo: Repository<CommunityLikeEntity | CommunitySaveEntity>,
-    postIds: number[],
-    viewerId?: number,
-  ): Promise<Set<number>> {
-    if (!viewerId) return new Set();
-    const rows = await repo.find({
-      where: { postId: In(postIds), userId: viewerId, active: true },
-      select: ['postId'],
-    });
-    return new Set(rows.map((row) => row.postId));
+  private daysAgo(days: number) {
+    return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   }
 }

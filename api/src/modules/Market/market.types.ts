@@ -20,6 +20,9 @@ export interface Quote {
   low52w: number | null;
 }
 
+/** Chỉ số thị trường: gắn được vào bài đăng dù không có trong bảng stocks. */
+export const INDEX_SYMBOLS = ['VNINDEX', 'VN30', 'HNXINDEX', 'UPCOMINDEX'];
+
 export type QuoteMap = Record<string, Quote>;
 
 export interface StockQuote extends Quote {

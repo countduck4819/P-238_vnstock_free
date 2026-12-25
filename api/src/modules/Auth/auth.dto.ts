@@ -105,6 +105,13 @@ export class UpdateProfileDTO {
   @MaxLength(500, { message: 'Địa chỉ tối đa 500 ký tự' })
   address?: string;
 
+  @ApiPropertyOptional({ type: String })
+  @ValidateIf(isSent)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(300, { message: 'Giới thiệu tối đa 300 ký tự' })
+  bio?: string;
+
   @ApiPropertyOptional({ enum: Gender })
   @IsOptional()
   @IsEnum(Gender, { message: 'Giới tính không hợp lệ' })

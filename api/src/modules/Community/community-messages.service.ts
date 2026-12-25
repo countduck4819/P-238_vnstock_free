@@ -25,6 +25,7 @@ import {
   MEMBER_COLUMNS,
   toCommunityMember,
 } from './community-member';
+import { CommunityAccessService } from './community-access.service';
 import { CommunityRealtimeService } from './community-realtime.service';
 import { ServerEvent } from './community.events';
 
@@ -88,6 +89,7 @@ export class CommunityMessagesService {
     @Inject(UsersRepository)
     private readonly usersRepo: Repository<UsersEntities>,
     private readonly realtime: CommunityRealtimeService,
+    private readonly access: CommunityAccessService,
   ) {}
 
   async searchMembers(viewerId: number, keyword?: string) {
@@ -115,12 +117,6 @@ export class CommunityMessagesService {
       'Danh sách thành viên',
       users.map((user) => this.withPresence(toCommunityMember(user))),
     );
-  }
-
-  async getMember(memberId: number) {
-    const [member] = await this.loadMembers([memberId]);
-    if (!member) throw new NotFoundException('Thành viên không tồn tại');
-    return ok('Thông tin thành viên', this.withPresence(member));
   }
 
   async listConversations(userId: number) {
@@ -157,6 +153,7 @@ export class CommunityMessagesService {
     }
     const [partner] = await this.loadMembers([recipientId]);
     if (!partner) throw new NotFoundException('Thành viên không tồn tại');
+    await this.access.assertNotBlocked(userId, recipientId);
 
     const conversation = await this.findOrCreateConversation(
       userId,
@@ -206,6 +203,7 @@ export class CommunityMessagesService {
       conversationId,
     );
     const recipientId = partnerIdOf(conversation, senderId);
+    await this.access.assertNotBlocked(senderId, recipientId);
 
     const message = await this.messageRepo.save(
       this.messageRepo.create({

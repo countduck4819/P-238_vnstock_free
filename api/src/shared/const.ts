@@ -54,6 +54,20 @@ export const CommunityPostRepository = Symbol('CommunityPostRepository');
 export const CommunityCommentRepository = Symbol('CommunityCommentRepository');
 export const CommunityLikeRepository = Symbol('CommunityLikeRepository');
 export const CommunitySaveRepository = Symbol('CommunitySaveRepository');
+export const CommunityCommentLikeRepository = Symbol(
+  'CommunityCommentLikeRepository',
+);
+export const CommunityFollowRepository = Symbol('CommunityFollowRepository');
+export const CommunityBlockRepository = Symbol('CommunityBlockRepository');
+export const CommunityGroupRepository = Symbol('CommunityGroupRepository');
+export const CommunityGroupMemberRepository = Symbol(
+  'CommunityGroupMemberRepository',
+);
+export const CommunityPollRepository = Symbol('CommunityPollRepository');
+export const CommunityPollVoteRepository = Symbol(
+  'CommunityPollVoteRepository',
+);
+export const CommunityReportRepository = Symbol('CommunityReportRepository');
 export const CommunityServiceToken = Symbol('CommunityServiceToken');
 export const CommunityConversationRepository = Symbol(
   'CommunityConversationRepository',

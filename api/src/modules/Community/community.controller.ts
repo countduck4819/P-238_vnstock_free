@@ -7,11 +7,12 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
-  UsePipes,
-  ValidationPipe,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { CommunityService } from './community.service';
 import { CommunityMessagesService } from './community-messages.service';
 import {
@@ -29,18 +30,11 @@ import {
   SearchMembersQueryDto,
   SendMessageDto,
   StartConversationDto,
+  UpdateCommunityPostDto,
 } from './community.dto';
-
-// `whitelist` drops any client-supplied identity fields (userId, authorName…)
-// that older clients may still send: identity comes from the access token.
-const communityValidation = new ValidationPipe({
-  transform: true,
-  whitelist: true,
-});
 
 @ApiTags('Community')
 @ApiBearerAuth()
-@UsePipes(communityValidation)
 @Controller('/community')
 export class CommunityController {
   constructor(
@@ -50,7 +44,7 @@ export class CommunityController {
     private readonly messagesService: CommunityMessagesService,
   ) {}
 
-  // ---- Posts ------------------------------------------------------------
+  // ---- Bài đăng -----------------------------------------------------------
 
   @Public()
   @Get('/posts')
@@ -58,15 +52,41 @@ export class CommunityController {
     @Query() query: GetCommunityPostsQueryDto,
     @CurrentUser() user?: AuthUser,
   ) {
-    return this.communityService.getPosts(query, user?.id);
+    return this.communityService.getPosts(query, user);
   }
 
+  @Public()
+  @Get('/trending-symbols')
+  trendingSymbols() {
+    return this.communityService.trendingSymbols();
+  }
+
+  @Public()
+  @Get('/posts/:id')
+  getPost(
+    @Param('id', ParseIntPipe) postId: number,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.communityService.getPost(postId, user);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('/posts')
   createPost(
     @Body() dto: CreateCommunityPostDto,
     @CurrentUser() user: AuthUser,
   ) {
     return this.communityService.createPost(dto, user);
+  }
+
+  @Put('/posts/:id')
+  updatePost(
+    @Param('id', ParseIntPipe) postId: number,
+    @Body() dto: UpdateCommunityPostDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.communityService.updatePost(postId, dto, user);
   }
 
   @Delete('/posts/:id')
@@ -82,7 +102,7 @@ export class CommunityController {
     @Param('id', ParseIntPipe) postId: number,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.communityService.toggleLike(postId, user.id);
+    return this.communityService.toggleLike(postId, user);
   }
 
   @Post('/posts/:id/save')
@@ -90,9 +110,22 @@ export class CommunityController {
     @Param('id', ParseIntPipe) postId: number,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.communityService.toggleSave(postId, user.id);
+    return this.communityService.toggleSave(postId, user);
   }
 
+  // ---- Bình luận ----------------------------------------------------------
+
+  @Public()
+  @Get('/posts/:id/comments')
+  getComments(
+    @Param('id', ParseIntPipe) postId: number,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.communityService.getComments(postId, user);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('/posts/:id/comments')
   addComment(
     @Param('id', ParseIntPipe) postId: number,
@@ -100,6 +133,14 @@ export class CommunityController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.communityService.addComment(postId, dto, user);
+  }
+
+  @Post('/comments/:id/like')
+  toggleCommentLike(
+    @Param('id', ParseIntPipe) commentId: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.communityService.toggleCommentLike(commentId, user);
   }
 
   @Delete('/comments/:id')
@@ -118,12 +159,6 @@ export class CommunityController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.messagesService.searchMembers(user.id, query.keyword);
-  }
-
-  @Public()
-  @Get('/members/:id')
-  getMember(@Param('id', ParseIntPipe) memberId: number) {
-    return this.messagesService.getMember(memberId);
   }
 
   // ---- Direct messages --------------------------------------------------

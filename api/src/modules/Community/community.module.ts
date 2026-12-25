@@ -8,12 +8,28 @@ import {
   CommunitySaveEntity,
   CommunityConversationEntity,
   CommunityMessageEntity,
+  CommunityCommentLikeEntity,
+  CommunityFollowEntity,
+  CommunityBlockEntity,
+  CommunityGroupEntity,
+  CommunityGroupMemberEntity,
+  CommunityPollEntity,
+  CommunityPollVoteEntity,
+  CommunityReportEntity,
 } from './community.entities';
 import { CommunityController } from './community.controller';
 import { CommunityService } from './community.service';
 import { CommunityMessagesService } from './community-messages.service';
 import { CommunityRealtimeService } from './community-realtime.service';
 import { CommunityGateway } from './community.gateway';
+import { CommunityAccessService } from './community-access.service';
+import { CommunityGroupsService } from './community-groups.service';
+import { CommunityMembersService } from './community-members.service';
+import { CommunityPollsService } from './community-polls.service';
+import { CommunityReportsService } from './community-reports.service';
+import { CommunitySocialController } from './community-social.controller';
+import { MarketModule } from '../Market/market.module';
+import { StocksModule } from '../Stocks/stocks.module';
 import { AuthModule } from '../Auth/auth.module';
 import { NotificationsModule } from '../Notifications/notifications.module';
 import { UserModule } from '../Users/users.module';
@@ -25,6 +41,14 @@ import {
   CommunitySaveRepository,
   CommunityConversationRepository,
   CommunityMessageRepository,
+  CommunityCommentLikeRepository,
+  CommunityFollowRepository,
+  CommunityBlockRepository,
+  CommunityGroupRepository,
+  CommunityGroupMemberRepository,
+  CommunityPollRepository,
+  CommunityPollVoteRepository,
+  CommunityReportRepository,
   CommunityServiceToken,
   CommunityMessagesServiceToken,
 } from 'src/shared';
@@ -36,8 +60,15 @@ const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
 });
 
 @Module({
-  imports: [DatabaseModule, AuthModule, UserModule, NotificationsModule],
-  controllers: [CommunityController],
+  imports: [
+    DatabaseModule,
+    AuthModule,
+    UserModule,
+    NotificationsModule,
+    MarketModule,
+    StocksModule,
+  ],
+  controllers: [CommunityController, CommunitySocialController],
   providers: [
     repository(CommunityPostRepository, CommunityPostEntity),
     repository(CommunityCommentRepository, CommunityCommentEntity),
@@ -45,8 +76,21 @@ const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
     repository(CommunitySaveRepository, CommunitySaveEntity),
     repository(CommunityConversationRepository, CommunityConversationEntity),
     repository(CommunityMessageRepository, CommunityMessageEntity),
+    repository(CommunityCommentLikeRepository, CommunityCommentLikeEntity),
+    repository(CommunityFollowRepository, CommunityFollowEntity),
+    repository(CommunityBlockRepository, CommunityBlockEntity),
+    repository(CommunityGroupRepository, CommunityGroupEntity),
+    repository(CommunityGroupMemberRepository, CommunityGroupMemberEntity),
+    repository(CommunityPollRepository, CommunityPollEntity),
+    repository(CommunityPollVoteRepository, CommunityPollVoteEntity),
+    repository(CommunityReportRepository, CommunityReportEntity),
     CommunityRealtimeService,
     CommunityGateway,
+    CommunityAccessService,
+    CommunityMembersService,
+    CommunityGroupsService,
+    CommunityPollsService,
+    CommunityReportsService,
     { provide: CommunityServiceToken, useClass: CommunityService },
     {
       provide: CommunityMessagesServiceToken,

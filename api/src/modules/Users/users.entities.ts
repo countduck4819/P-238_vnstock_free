@@ -36,6 +36,10 @@ export class UsersEntities extends BaseEntities {
   })
   accountType?: AccountType;
 
+  /** Dòng giới thiệu trên trang thành viên. */
+  @Column({ type: 'varchar', length: 300, default: '' })
+  bio: string;
+
   @Column({ name: 'avatar', type: 'text', nullable: true })
   avatar?: string | null;
 

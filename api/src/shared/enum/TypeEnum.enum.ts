@@ -68,4 +68,19 @@ export enum TradeSide {
 export enum NotificationType {
   PRICE_ALERT = 'PRICE_ALERT',
   COMMENT = 'COMMENT',
+  REPLY = 'REPLY',
+  LIKE = 'LIKE',
+  FOLLOW = 'FOLLOW',
+  GROUP = 'GROUP',
+}
+
+/** Thảo luận: bài ngắn. Bài viết: bài dài, bắt buộc có tiêu đề. */
+export enum CommunityPostKind {
+  DISCUSSION = 'DISCUSSION',
+  ARTICLE = 'ARTICLE',
+}
+
+export enum GroupMemberStatus {
+  PENDING = 'PENDING',
+  MEMBER = 'MEMBER',
 }

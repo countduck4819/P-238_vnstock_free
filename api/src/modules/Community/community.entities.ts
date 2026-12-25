@@ -1,4 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
+import { CommunityPostKind, GroupMemberStatus } from 'src/shared';
 import { BaseEntities } from '../Base/base.entities';
 
 @Entity('community_posts')
@@ -29,8 +30,29 @@ export class CommunityPostEntity extends BaseEntities {
   @Index()
   symbol?: string;
 
+  /** Mọi mã được nhắc trong bài; `symbol` là mã đầu tiên. */
+  @Column({ type: 'varchar', array: true, default: () => "'{}'" })
+  symbols: string[];
+
+  @Column({
+    type: 'enum',
+    enum: CommunityPostKind,
+    default: CommunityPostKind.DISCUSSION,
+  })
+  @Index()
+  kind: CommunityPostKind;
+
+  /** Bài thuộc hội nhóm; null là bài công khai trên bảng tin chung. */
+  @Column({ type: 'int', nullable: true })
+  @Index()
+  groupId?: number | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  editedAt?: Date | null;
+
+  /** BUY = Tích cực, SELL = Tiêu cực, HOLD/ANALYSIS = không gắn nhãn. */
   @Column({ type: 'varchar', length: 20, default: 'ANALYSIS' })
-  stance: string; // 'BUY' | 'SELL' | 'HOLD' | 'ANALYSIS'
+  stance: string;
 
   @Column({ type: 'float', nullable: true })
   targetPrice?: number;
@@ -63,6 +85,11 @@ export class CommunityCommentEntity extends BaseEntities {
   @Column({ type: 'int' })
   @Index()
   postId: number;
+
+  /** Bình luận gốc khi đây là một câu trả lời (chỉ một cấp). */
+  @Column({ type: 'int', nullable: true })
+  @Index()
+  parentId?: number | null;
 
   @Column({ type: 'int', nullable: true })
   userId?: number;
@@ -144,4 +171,120 @@ export class CommunityMessageEntity extends BaseEntities {
 
   @Column({ type: 'timestamp', precision: 6, nullable: true })
   readAt?: Date | null;
+}
+
+@Entity('community_comment_likes')
+@Index(['commentId', 'userId'], { unique: true })
+export class CommunityCommentLikeEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  commentId: number;
+
+  @Column({ type: 'int' })
+  userId: number;
+}
+
+@Entity('community_follows')
+@Index(['followerId', 'followingId'], { unique: true })
+export class CommunityFollowEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  followerId: number;
+
+  @Column({ type: 'int' })
+  @Index()
+  followingId: number;
+}
+
+@Entity('community_blocks')
+@Index(['blockerId', 'blockedId'], { unique: true })
+export class CommunityBlockEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  blockerId: number;
+
+  @Column({ type: 'int' })
+  @Index()
+  blockedId: number;
+}
+
+@Entity('community_groups')
+export class CommunityGroupEntity extends BaseEntities {
+  @Column({ type: 'varchar', length: 100 })
+  name: string;
+
+  @Column({ type: 'text', default: '' })
+  description: string;
+
+  @Column({ type: 'int' })
+  @Index()
+  ownerId: number;
+
+  /** Nhóm kín: chủ nhóm duyệt thành viên, người ngoài không đọc được bài. */
+  @Column({ type: 'boolean', default: false })
+  isPrivate: boolean;
+}
+
+@Entity('community_group_members')
+@Index(['groupId', 'userId'], { unique: true })
+export class CommunityGroupMemberEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  groupId: number;
+
+  @Column({ type: 'int' })
+  @Index()
+  userId: number;
+
+  @Column({ type: 'enum', enum: GroupMemberStatus })
+  status: GroupMemberStatus;
+}
+
+@Entity('community_polls')
+export class CommunityPollEntity extends BaseEntities {
+  /** null với khảo sát VN-Index do hệ thống tạo mỗi ngày. */
+  @Column({ type: 'int', nullable: true })
+  userId?: number | null;
+
+  /** Khóa của khảo sát hệ thống, ví dụ VNINDEX:2026-12-25. */
+  @Column({ type: 'varchar', length: 40, nullable: true, unique: true })
+  systemKey?: string | null;
+
+  @Column({ type: 'varchar', length: 300 })
+  question: string;
+
+  @Column({ type: 'jsonb' })
+  options: string[];
+
+  @Column({ type: 'timestamptz' })
+  closesAt: Date;
+}
+
+@Entity('community_poll_votes')
+@Index(['pollId', 'userId'], { unique: true })
+export class CommunityPollVoteEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  pollId: number;
+
+  @Column({ type: 'int' })
+  userId: number;
+
+  @Column({ type: 'int' })
+  optionIndex: number;
+}
+
+@Entity('community_reports')
+@Index(['postId', 'commentId', 'reporterId'])
+export class CommunityReportEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  postId: number;
+
+  @Column({ type: 'int', nullable: true })
+  commentId?: number | null;
+
+  @Column({ type: 'int' })
+  reporterId: number;
+
+  @Column({ type: 'varchar', length: 500 })
+  reason: string;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  @Index()
+  resolvedAt?: Date | null;
 }

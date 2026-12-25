@@ -40,6 +40,17 @@ export class UploadController {
     return this.uploadService.uploadAvatar(await this.readImage(req));
   }
 
+  /** Ảnh đính kèm bài đăng cộng đồng. */
+  @Post('image')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(fileBody('image'))
+  async uploadImage(@Req() req: FastifyRequest) {
+    return this.uploadService.uploadFile(
+      await this.readImage(req),
+      'community',
+    );
+  }
+
   @Post('file')
   @Roles(UserRole.ADMIN)
   @ApiConsumes('multipart/form-data')

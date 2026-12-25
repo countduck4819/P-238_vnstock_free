@@ -50,6 +50,24 @@ export class NotificationsService {
     return this.repo.save(this.repo.create(notification));
   }
 
+  /**
+   * Bỏ qua khi đang có thông báo giống hệt chưa đọc, để bấm thích rồi bỏ thích
+   * nhiều lần không làm ngập chuông của người nhận.
+   */
+  async createOnce(notification: NewNotification) {
+    const { userId, type, title, link } = notification;
+    const pending = await this.repo.existsBy({
+      userId,
+      type,
+      title,
+      link: link ?? IsNull(),
+      // Hai bình luận khác nội dung là hai việc khác nhau.
+      body: notification.body ?? IsNull(),
+      readAt: IsNull(),
+    });
+    if (!pending) await this.create(notification);
+  }
+
   async markRead(userId: number, id?: number) {
     await this.repo.update(
       { userId, readAt: IsNull(), ...(id === undefined ? {} : { id }) },
