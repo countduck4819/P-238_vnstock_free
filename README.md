@@ -449,13 +449,22 @@ trạng thái trực tuyến. Trình duyệt báo đang xem gì qua sự kiện 
 
 ### Chịu tải
 
-Đo trên máy 2 nhân chạy chung API, PostgreSQL và công cụ bắn tải, 200.000 bài, 100 kết
-nối song song:
+Đo trên máy 2 nhân chạy chung API, PostgreSQL và công cụ bắn tải, với 200.000 bài và
+1 triệu lượt thích. Mức đạt: P99 < 3 giây, lỗi < 1%.
 
-| Request | Trước | Sau |
-| --- | ---: | ---: |
-| Bảng tin, khách | 36/giây | khoảng 5.800/giây |
-| Bảng tin, đã đăng nhập | 37/giây | khoảng 650/giây |
+| Bài đo | Request/giây | P99 của API chậm nhất | Lỗi |
+| --- | ---: | ---: | ---: |
+| 200 người, nghỉ khoảng 1 giây giữa hai lần bấm | 201 | 0,34 giây | 0% |
+| 200 người, bấm liên tục không nghỉ | 649 | 1,24 giây | 0% |
+| 1.000 thành viên cùng lúc, chỉ đọc | khoảng 1.100 | 1,33 giây | 0% |
+| 500 khách, đủ 1 triệu request | khoảng 8.000 | 0,13 giây | 0% |
+
+Tự đo lại 20 API ở mức 10, 50, 100, 200 người dùng bằng [k6](https://k6.io), trên máy
+thử có sẵn dữ liệu:
+
+```bash
+k6 run -e EMAIL=ban@example.com -e PASSWORD=... scripts/load/api.js
+```
 
 - Khách và bảng tin chung dùng bản nhớ tạm 2 giây; phân trang theo bài cuối, không đếm
   toàn bảng. API trả `hasMore` và nhận `beforeId`, không còn `total`.
