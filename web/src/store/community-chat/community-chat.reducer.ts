@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { ChatThreadState, mergePage } from "@/store/chat-thread";
 import {
     fetchConversations,
     fetchMessages,
@@ -35,12 +36,7 @@ export interface Conversation {
     unreadCount: number;
 }
 
-interface MessageThread {
-    items: ChatMessage[];
-    hasMore: boolean;
-    loading: boolean;
-    loaded: boolean;
-}
+type MessageThread = ChatThreadState<ChatMessage>;
 
 interface CommunityChatState {
     conversations: Conversation[];
@@ -162,12 +158,7 @@ export const communityChatSlice = createSlice({
             .addCase(fetchMessages.fulfilled, (state, action) => {
                 const { conversationId, messages, hasMore } = action.payload;
                 const thread = state.threads[conversationId];
-                const known = new Set(thread.items.map((m) => m.id));
-                const fresh = messages.filter((m) => !known.has(m.id));
-                thread.items = [...thread.items, ...fresh].sort((a, b) => a.id - b.id);
-                thread.hasMore = hasMore;
-                thread.loading = false;
-                thread.loaded = true;
+                if (thread) mergePage(thread, { messages, hasMore }, action.meta.arg.beforeId);
             })
             .addCase(fetchMessages.rejected, (state, action) => {
                 const thread = state.threads[action.meta.arg.conversationId];

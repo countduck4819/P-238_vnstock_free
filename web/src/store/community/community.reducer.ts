@@ -61,6 +61,7 @@ export interface PostCreatedEvent {
     id: string;
     kind: PostKind;
     userId: number;
+    groupId: number | null;
     symbols: string[];
 }
 
@@ -69,7 +70,7 @@ interface CommunityState {
     posts: CommunityPost[];
     params: FeedParams | null;
     page: number;
-    total: number;
+    hasMore: boolean;
     loading: boolean;
     error: string | null;
     /** Lần tải mới nhất; phản hồi của bảng tin cũ bị bỏ qua. */
@@ -83,7 +84,7 @@ const initialState: CommunityState = {
     posts: [],
     params: null,
     page: 0,
-    total: 0,
+    hasMore: false,
     loading: false,
     error: null,
     requestId: null,
@@ -95,9 +96,7 @@ const findPost = (state: CommunityState, postId: string) =>
     state.posts.find((post) => post.id === postId);
 
 function removePost(state: CommunityState, postId: string) {
-    const before = state.posts.length;
     state.posts = state.posts.filter((post) => post.id !== postId);
-    state.total -= before - state.posts.length;
     state.newPosts = state.newPosts.filter((id) => id !== postId);
 }
 
@@ -136,7 +135,7 @@ export const communitySlice = createSlice({
             if (!params || post.userId === viewerId) return;
             const belongsHere =
                 (params.feed ?? "latest") === "latest" &&
-                !params.groupId &&
+                (params.groupId ?? null) === post.groupId &&
                 !params.keyword &&
                 (!params.authorId || params.authorId === post.userId) &&
                 (!params.kind || params.kind === post.kind) &&
@@ -173,8 +172,8 @@ export const communitySlice = createSlice({
                 if (state.requestId !== meta.requestId) return;
                 state.loading = false;
                 state.page = meta.arg.page;
-                state.total = payload.total;
-                // Bài mới đẩy các trang trôi xuống nên trang sau có thể lặp bài.
+                state.hasMore = payload.hasMore;
+                // Thứ hạng bài nổi bật đổi liên tục nên trang sau có thể lặp bài.
                 const seen = new Set(state.posts.map((post) => post.id));
                 state.posts.push(...payload.posts.filter((post) => !seen.has(post.id)));
             })
@@ -204,7 +203,6 @@ export const communitySlice = createSlice({
                 const { params } = state;
                 if (!params || (params.kind && params.kind !== payload.kind)) return;
                 state.posts.unshift(payload);
-                state.total += 1;
             })
             .addCase(updatePost.fulfilled, (state, { payload }) => {
                 const index = state.posts.findIndex((post) => post.id === payload.id);

@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import PostCard from "@/share/components/community/PostCard";
 import { EmptyState, Panel } from "@/share/components/market/Panel";
+import { useWatch } from "@/share/realtime/RealtimeProvider";
 import { fetchPost } from "@/store/community/community.api";
 import CommunityColumns from "../../components/CommunityColumns";
 
@@ -16,6 +17,8 @@ export default function PostPage() {
     const { user } = useAuth();
     const { posts, loading, error } = useAppSelector((state) => state.community);
     const post = posts.find((item) => item.id === id);
+
+    useWatch({ postIds: [id] });
 
     useEffect(() => {
         dispatch(fetchPost(id));

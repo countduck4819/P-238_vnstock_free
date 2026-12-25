@@ -14,6 +14,13 @@ export interface FeedParams {
     groupId?: number;
 }
 
+/** Bảng tin nổi bật xếp theo điểm nên phân trang bằng số trang, còn lại bằng bài cuối. */
+export const nextFeedPage = (params: FeedParams, posts: CommunityPost[], page: number) => ({
+    params,
+    page: page + 1,
+    beforeId: params.feed === "popular" ? undefined : posts.at(-1)?.id,
+});
+
 /** Tác giả là tài khoản đang đăng nhập: API đọc từ access token. */
 export interface PostPayload {
     kind?: PostKind;
@@ -52,10 +59,10 @@ function communityThunk<Result, Arg>(
 }
 
 export const fetchFeed = communityThunk<
-    { posts: CommunityPost[]; total: number },
-    { params: FeedParams; page: number }
->("feed", "Không thể tải bài viết", ({ params, page }) =>
-    api.get(`${prefix}/posts`, { params: { ...params, page, limit: FEED_PAGE_SIZE } }),
+    { posts: CommunityPost[]; hasMore: boolean },
+    { params: FeedParams; page: number; beforeId?: string }
+>("feed", "Không thể tải bài viết", ({ params, page, beforeId }) =>
+    api.get(`${prefix}/posts`, { params: { ...params, page, beforeId, limit: FEED_PAGE_SIZE } }),
 );
 
 export const fetchPost = communityThunk<CommunityPost, string>(

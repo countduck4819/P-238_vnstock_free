@@ -3,7 +3,7 @@ import { Lock, Users } from "lucide-react";
 import { CommunityGroup, groupPath } from "@/share/components/community/types";
 import { EmptyState, Panel } from "@/share/components/market/Panel";
 
-const MEMBERSHIP_NOTE = { MEMBER: ", đã tham gia", PENDING: ", đang chờ duyệt" };
+const MEMBERSHIP_NOTE = { MEMBER: ", đã tham gia", PENDING: ", đang chờ duyệt", INVITED: ", bạn được mời", BANNED: "" };
 
 export default function GroupList({
     groups,

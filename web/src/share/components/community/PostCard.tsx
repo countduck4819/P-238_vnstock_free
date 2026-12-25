@@ -60,11 +60,13 @@ async function sharePost(post: CommunityPost) {
 export default function PostCard({
     post,
     detailed,
+    canModerate,
     onDeleted,
 }: {
     post: CommunityPost;
     /** Trang chi tiết: hiện toàn bộ nội dung và mở sẵn bình luận. */
     detailed?: boolean;
+    canModerate?: boolean;
     onDeleted?: () => void;
 }) {
     const dispatch = useAppDispatch();
@@ -139,7 +141,7 @@ export default function PostCard({
                                     <Pencil /> Sửa bài
                                 </DropdownMenuItem>
                             )}
-                            {(isMine || user?.role === Role.Admin) && (
+                            {(isMine || canModerate || user?.role === Role.Admin) && (
                                 <DropdownMenuItem variant="destructive" onSelect={remove}>
                                     <Trash2 /> Xóa bài
                                 </DropdownMenuItem>
@@ -270,7 +272,7 @@ export default function PostCard({
                 </button>
             </div>
 
-            {showComments && <CommentSection postId={post.id} symbols={post.symbols} />}
+            {showComments && <CommentSection postId={post.id} symbols={post.symbols} canModerate={canModerate} />}
 
             {editing && (
                 <Dialog open onOpenChange={setEditing}>

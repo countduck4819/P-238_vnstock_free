@@ -6,8 +6,12 @@ import { Bell } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api, API_BASE, getCookie } from "@/utils/axiosInstance";
 import { cn } from "@/lib/utils";
+import { useRealtime, useServerEvent } from "@/share/realtime/RealtimeProvider";
+import { ServerEvent } from "@/share/realtime/socket";
 
-const POLL_INTERVAL_MS = 60_000;
+/** Thông báo mới tới qua socket; tải lại định kỳ chỉ để phòng khi mất kết nối. */
+const POLL_INTERVAL_MS = 5 * 60_000;
+const MAX_ITEMS = 30;
 
 interface NotificationItem {
     id: number;
@@ -18,12 +22,18 @@ interface NotificationItem {
     createdAt: string;
 }
 
-/** Chuông thông báo: cảnh báo giá và bình luận mới, tự cập nhật mỗi phút. */
+/** Chuông thông báo: cảnh báo giá, tương tác và hội nhóm, hiện ngay khi có. */
 export default function NotificationBell() {
     const router = useRouter();
     const [open, setOpen] = useState(false);
     const [items, setItems] = useState<NotificationItem[]>([]);
     const [unread, setUnread] = useState(0);
+    const { connected } = useRealtime();
+
+    useServerEvent<NotificationItem>(ServerEvent.NOTIFICATION_NEW, (item) => {
+        setItems((prev) => [item, ...prev.filter(({ id }) => id !== item.id)].slice(0, MAX_ITEMS));
+        setUnread((prev) => prev + 1);
+    });
 
     const load = useCallback(async () => {
         const token = getCookie("accessToken");
@@ -49,7 +59,7 @@ export default function NotificationBell() {
             clearTimeout(first);
             clearInterval(timer);
         };
-    }, [load]);
+    }, [load, connected]);
 
     const handleOpenChange = async (next: boolean) => {
         setOpen(next);

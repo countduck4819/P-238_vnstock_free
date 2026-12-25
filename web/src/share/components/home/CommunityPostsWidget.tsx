@@ -7,8 +7,10 @@ import { toast } from "react-toastify";
 import { ArrowRight, Loader2, MessageSquare, MessagesSquare, MoreHorizontal, Share2, ThumbsUp } from "lucide-react";
 import { api } from "@/utils/axiosInstance";
 import { useAuth } from "@/auth/AuthProvider";
+import { useServerEvent, useWatch } from "@/share/realtime/RealtimeProvider";
+import { ServerEvent } from "@/share/realtime/socket";
 import UserAvatar from "@/share/components/UserAvatar";
-import type { CommunityPost } from "@/store/community/community.reducer";
+import type { CommunityPost, PostCreatedEvent } from "@/store/community/community.reducer";
 import { formatRelativeTime } from "@/share/components/community/formatRelativeTime";
 import PostContent from "@/share/components/community/PostContent";
 import SentimentBadge from "@/share/components/community/SentimentBadge";
@@ -21,27 +23,46 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
     const router = useRouter();
     const { user } = useAuth();
     const [posts, setPosts] = useState<CommunityPost[] | null>(null);
-    const [page, setPage] = useState(1);
-    const [total, setTotal] = useState(0);
+    const [hasMore, setHasMore] = useState(false);
+    const [newCount, setNewCount] = useState(0);
     const [loadingMore, setLoadingMore] = useState(false);
 
+    const updatePost = (postId: string, changes: Partial<CommunityPost>) =>
+        setPosts((prev) => prev?.map((post) => (post.id === postId ? { ...post, ...changes } : post)) ?? prev);
+
     const load = useCallback(
-        async (nextPage: number) => {
-            const res = await api.get("/community/posts", { params: { page: nextPage, limit } });
+        async (beforeId?: string) => {
+            const res = await api.get("/community/posts", { params: { beforeId, limit } });
             const data = res.data?.data;
-            return { posts: (data?.posts ?? []) as CommunityPost[], total: Number(data?.total ?? 0) };
+            return { posts: (data?.posts ?? []) as CommunityPost[], hasMore: !!data?.hasMore };
         },
         [limit],
     );
 
+    useWatch({ feed: true, postIds: (posts ?? []).map((post) => post.id) });
+    useServerEvent<PostCreatedEvent>(ServerEvent.POST_CREATED, (post) => {
+        if (!post.groupId) setNewCount((prev) => prev + 1);
+    });
+    useServerEvent<{ postId: string; likesCount: number }>(ServerEvent.POST_LIKES, (event) =>
+        updatePost(event.postId, { likes: event.likesCount }),
+    );
+    useServerEvent<{ postId: string; commentsCount: number }>(ServerEvent.COMMENT_CREATED, (event) =>
+        updatePost(event.postId, { commentsCount: event.commentsCount }),
+    );
+    useServerEvent<{ postId: string; commentsCount: number }>(ServerEvent.COMMENT_DELETED, (event) =>
+        updatePost(event.postId, { commentsCount: event.commentsCount }),
+    );
+    useServerEvent<{ postId: string }>(ServerEvent.POST_DELETED, (event) =>
+        setPosts((prev) => prev?.filter((post) => post.id !== event.postId) ?? prev),
+    );
+
     useEffect(() => {
         let cancelled = false;
-        load(1)
+        load()
             .then((r) => {
                 if (cancelled) return;
                 setPosts(r.posts);
-                setTotal(r.total);
-                setPage(1);
+                setHasMore(r.hasMore);
             })
             .catch(() => {
                 if (!cancelled) setPosts([]);
@@ -51,16 +72,26 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
         };
     }, [load]);
 
+    const showNew = async () => {
+        try {
+            const r = await load();
+            setPosts(r.posts);
+            setHasMore(r.hasMore);
+            setNewCount(0);
+        } catch {
+            // Giữ nút để bấm lại.
+        }
+    };
+
     const loadMore = async () => {
         setLoadingMore(true);
         try {
-            const r = await load(page + 1);
+            const r = await load(posts?.at(-1)?.id);
             setPosts((prev) => {
                 const seen = new Set((prev ?? []).map((p) => p.id));
                 return [...(prev ?? []), ...r.posts.filter((p) => !seen.has(p.id))];
             });
-            setTotal(r.total);
-            setPage(page + 1);
+            setHasMore(r.hasMore);
         } catch {
             // Giữ nguyên danh sách, người dùng bấm lại được.
         } finally {
@@ -74,8 +105,7 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
             return;
         }
         const liked = !post.isLiked;
-        const patch = (p: Partial<CommunityPost>) =>
-            setPosts((prev) => prev?.map((x) => (x.id === post.id ? { ...x, ...p } : x)) ?? prev);
+        const patch = (changes: Partial<CommunityPost>) => updatePost(post.id, changes);
 
         patch({ isLiked: liked, likes: post.likes + (liked ? 1 : -1) });
         try {
@@ -101,8 +131,6 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
         }
     };
 
-    const hasMore = posts !== null && posts.length < total;
-
     return (
         <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
             <div className="relative px-4 py-3.5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800">
@@ -123,6 +151,16 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
                     Toàn bộ <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
             </div>
+
+            {newCount > 0 && (
+                <button
+                    type="button"
+                    onClick={showNew}
+                    className="w-full cursor-pointer border-b border-slate-200/80 bg-blue-50 py-2 text-sm font-semibold text-blue-600 dark:border-slate-800 dark:bg-blue-950/40 dark:text-blue-400"
+                >
+                    Xem {newCount} bài mới
+                </button>
+            )}
 
             {posts === null ? (
                 <div className="p-4 space-y-4">

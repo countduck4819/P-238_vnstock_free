@@ -23,7 +23,15 @@ import { memberPath } from "./types";
 import { useRequireLogin } from "./useRequireLogin";
 
 /** Bình luận của một bài, trả lời lồng một cấp. */
-export default function CommentSection({ postId, symbols }: { postId: string; symbols: string[] }) {
+export default function CommentSection({
+    postId,
+    symbols,
+    canModerate,
+}: {
+    postId: string;
+    symbols: string[];
+    canModerate?: boolean;
+}) {
     const dispatch = useAppDispatch();
     const comments = useAppSelector((state) => state.community.comments[postId]);
     const [failed, setFailed] = useState(false);
@@ -52,7 +60,12 @@ export default function CommentSection({ postId, symbols }: { postId: string; sy
                 const isReplying = replyTo?.id === root.id || replyTo?.parentId === root.id;
                 return (
                     <div key={root.id} className="space-y-3">
-                        <CommentRow comment={root} symbols={symbols} onReply={setReplyTo} />
+                        <CommentRow
+                            comment={root}
+                            symbols={symbols}
+                            canModerate={canModerate}
+                            onReply={setReplyTo}
+                        />
                         {(replies.length > 0 || isReplying) && (
                             <div className="ml-6 space-y-3 border-l-2 border-slate-100 pl-4 dark:border-slate-800">
                                 {replies.map((reply) => (
@@ -60,6 +73,7 @@ export default function CommentSection({ postId, symbols }: { postId: string; sy
                                         key={reply.id}
                                         comment={reply}
                                         symbols={symbols}
+                                        canModerate={canModerate}
                                         onReply={setReplyTo}
                                     />
                                 ))}
@@ -83,10 +97,12 @@ export default function CommentSection({ postId, symbols }: { postId: string; sy
 function CommentRow({
     comment,
     symbols,
+    canModerate,
     onReply,
 }: {
     comment: CommentItem;
     symbols: string[];
+    canModerate?: boolean;
     onReply: (comment: CommentItem) => void;
 }) {
     const dispatch = useAppDispatch();
@@ -136,7 +152,7 @@ function CommentRow({
                     >
                         Trả lời
                     </button>
-                    {(isMine || user?.role === Role.Admin) && (
+                    {(isMine || canModerate || user?.role === Role.Admin) && (
                         <button
                             type="button"
                             aria-label="Xóa bình luận"

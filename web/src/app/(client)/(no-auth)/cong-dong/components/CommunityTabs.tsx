@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/auth/AuthProvider";
 import { cn } from "@/lib/utils";
 import { memberPath } from "@/share/components/community/types";
-import MessagesButton from "./MessagesButton";
 
 export default function CommunityTabs() {
     const pathname = usePathname();
@@ -20,7 +19,7 @@ export default function CommunityTabs() {
 
     return (
         <div className="border-b border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4">
+            <div className="mx-auto max-w-[1200px] px-4">
                 <nav aria-label="Cộng đồng" className="no-scrollbar flex gap-1 overflow-x-auto">
                     {tabs.map(({ label, href }) => {
                         const active =
@@ -43,7 +42,6 @@ export default function CommunityTabs() {
                         );
                     })}
                 </nav>
-                {user && <MessagesButton />}
             </div>
         </div>
     );

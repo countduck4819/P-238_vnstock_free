@@ -29,6 +29,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Role } from "../enum";
 import { AccountType } from "@/store/users/user.reducer";
 import UserAvatar from "@/share/components/UserAvatar";
+import MessagesButton from "../components/MessagesButton";
 import NotificationBell from "../components/NotificationBell";
 import BrandLogo from "../components/BrandLogo";
 
@@ -109,6 +110,7 @@ export default function Header() {
 
                     <ThemeToggle />
 
+                    {user && <MessagesButton />}
                     {user && <NotificationBell key={user.id} />}
 
                     {user ? (
