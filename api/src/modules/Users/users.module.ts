@@ -1,28 +1,39 @@
-import { Module } from "@nestjs/common";
-import { DatabaseModule } from "src/database/database.module";
-import { UsersController } from "./users.controller";
-import { DATA_SOURCE, UsersRepository, UsersServiceToken } from "src/shared";
+import { Module } from '@nestjs/common';
+import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
+import { DatabaseModule } from 'src/database/database.module';
+import {
+  DATA_SOURCE,
+  PasswordResetsRepository,
+  UsersRepository,
+  UserSessionsRepository,
+  UsersServiceToken,
+} from 'src/shared';
+import { PasswordResetEntity } from './password-reset.entities';
+import { UserSessionEntity } from './user-session.entities';
+import { UsersController } from './users.controller';
+import { UsersEntities } from './users.entities';
+import { UsersService } from './users.services';
 
-import { UsersEntities } from "./users.entities";
-import { UsersService } from "./users.services";
-import { DataSource } from "typeorm";
-import { AuthModule } from "../Auth/auth.module";
+const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
+  provide: token,
+  useFactory: (dataSource: DataSource) => dataSource.getRepository(entity),
+  inject: [DATA_SOURCE],
+});
 
 @Module({
   imports: [DatabaseModule],
   controllers: [UsersController],
   providers: [
-    {
-      provide: UsersRepository,
-      useFactory: (dataSource: DataSource) =>
-        dataSource.getRepository(UsersEntities),
-      inject: [DATA_SOURCE],
-    },
-    {
-      provide: UsersServiceToken,
-      useClass: UsersService,
-    },
+    repository(UsersRepository, UsersEntities),
+    repository(UserSessionsRepository, UserSessionEntity),
+    repository(PasswordResetsRepository, PasswordResetEntity),
+    { provide: UsersServiceToken, useClass: UsersService },
   ],
-  exports: [UsersRepository, UsersServiceToken],
+  exports: [
+    UsersRepository,
+    UserSessionsRepository,
+    PasswordResetsRepository,
+    UsersServiceToken,
+  ],
 })
 export class UserModule {}

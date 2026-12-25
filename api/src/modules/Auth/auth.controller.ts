@@ -1,28 +1,56 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
+  Param,
+  ParseIntPipe,
   Post,
+  Put,
   Req,
   Res,
   UseGuards,
-} from "@nestjs/common";
-import { AuthServiceToken, UserRole } from "src/shared";
-import { AuthService } from "./auth.services";
-import { LoginDTO } from "./auth.dto";
-import { Roles } from "src/shared/decorator/roles.decorator";
-import { Public } from "src/shared/decorator/is-public.decorator";
-import { AuthGuard } from "@nestjs/passport";
-import { ApiBearerAuth, ApiBody } from "@nestjs/swagger";
-import type { FastifyRequest } from "fastify";
-import { GoogleAuthGuard } from "src/shared/guard/google-guard.guard";
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiBody } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { AuthServiceToken } from 'src/shared';
+import type { AuthUser } from 'src/shared/decorator/current-user.decorator';
+import { CurrentUser } from 'src/shared/decorator/current-user.decorator';
+import { Public } from 'src/shared/decorator/is-public.decorator';
+import {
+  FacebookAuthGuard,
+  GoogleAuthGuard,
+  isOAuthConfigured,
+} from 'src/shared/guard/oauth-guard.guard';
+import {
+  clearAuthCookies,
+  REFRESH_COOKIE,
+  setAuthCookies,
+} from './auth-cookies';
+import {
+  ChangePasswordDTO,
+  ForgotPasswordDTO,
+  LoginDTO,
+  RegisterDTO,
+  ResetPasswordDTO,
+  UpdateProfileDTO,
+} from './auth.dto';
+import { AuthService, SocialProfile } from './auth.services';
+import type { ClientMeta, IssuedTokens } from './session.service';
+
+const MINUTE = 60_000;
+
+const clientMeta = (req: FastifyRequest): ClientMeta => ({
+  userAgent: req.headers['user-agent'],
+  ip: req.ip,
+});
 
 @ApiBearerAuth()
-@Controller("/auth")
-@Roles(UserRole.USER)
+@Controller('/auth')
 export class AuthController {
   constructor(
     @Inject(AuthServiceToken)
@@ -30,126 +58,185 @@ export class AuthController {
   ) {}
 
   @Public()
-  @Post("/login")
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: MINUTE } })
+  @Post('/login')
   async login(
     @Body() dto: LoginDTO,
-    // @Res({ passthrough: true }) reply: FastifyReply,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.authService.loginWithPassword(dto);
-
-    // if (result.status !== 200) return result;
-
-    // reply.setCookie('accessToken', result.data.tokens.accessToken, {
-    //   httpOnly: true,
-    //   path: '/',
-    //   maxAge: 900,
-    //   secure: false,
-    //   sameSite: 'lax',
-    // });
-
-    return result;
+    return this.withCookies(
+      reply,
+      await this.authService.loginWithPassword(dto, clientMeta(req)),
+    );
   }
 
-  @HttpCode(HttpStatus.OK)
-  @Post("/refresh-token")
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 10 * MINUTE } })
+  @Post('/register')
+  async register(
+    @Body() dto: RegisterDTO,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    return this.withCookies(
+      reply,
+      await this.authService.register(dto, clientMeta(req)),
+    );
+  }
+
+  /** Đọc refresh token từ cookie httpOnly; body chỉ dành cho client không phải trình duyệt. */
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('/refresh-token')
   @ApiBody({
+    required: false,
     schema: {
-      type: "object",
-      required: ["refreshToken"],
-      properties: { refreshToken: { type: "string" } },
+      type: 'object',
+      properties: { refreshToken: { type: 'string' } },
     },
   })
-  refreshToken(@Body() tokenData: { refreshToken: string }) {
-    return this.authService.refreshToken(tokenData);
+  async refreshToken(
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const body = req.body as { refreshToken?: unknown } | null;
+    const token =
+      req.cookies?.[REFRESH_COOKIE] ??
+      (typeof body?.refreshToken === 'string' ? body.refreshToken : undefined);
+    const result = await this.authService.refreshToken(token);
+    if (!result.tokens) clearAuthCookies(reply);
+    return this.withCookies(reply, result);
   }
 
-  @Post("logout")
-  @ApiBearerAuth()
-  logout(@Req() req) {
-    const userId = req.user?.id;
-    return this.authService.logout(userId);
+  /** Public để vẫn đăng xuất được khi access token đã hết hạn. */
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('/logout')
+  logout(
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    clearAuthCookies(reply);
+    return this.authService.logout(req.cookies?.[REFRESH_COOKIE], user);
   }
 
-  @Get("google")
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 10 * MINUTE } })
+  @HttpCode(HttpStatus.OK)
+  @Post('/forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDTO) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 10 * MINUTE } })
+  @HttpCode(HttpStatus.OK)
+  @Post('/reset-password')
+  resetPassword(@Body() dto: ResetPasswordDTO) {
+    return this.authService.resetPassword(dto.token, dto.newPassword);
+  }
+
+  /** Các cách đăng nhập liên kết đang bật, để giao diện chỉ hiện nút dùng được. */
+  @Public()
+  @Get('/providers')
+  providers() {
+    return {
+      google: isOAuthConfigured('google'),
+      facebook: isOAuthConfigured('facebook'),
+    };
+  }
+
   @Public()
   @UseGuards(GoogleAuthGuard)
-  async googleLogin() {
-    return { msg: "Redirecting to Google..." };
+  @Get('google')
+  googleLogin() {
+    // Passport tự chuyển hướng tới Google.
   }
 
-  @Get("google/callback")
   @Public()
   @UseGuards(GoogleAuthGuard)
-  async googleCallback(@Req() req, @Res() res) {
-    const loginResult = await this.authService.socialLogin(req.user);
-
-    // Set cookie (giống login bằng password)
-    res.cookie("accessToken", loginResult.data.tokens.accessToken, {
-      httpOnly: false,
-      path: "/",
-      sameSite: "lax",
-    });
-
-    res.cookie("refreshToken", loginResult.data.tokens.refreshToken, {
-      httpOnly: false,
-      path: "/",
-      sameSite: "lax",
-    });
-    const redirectUrl = process.env.DOMAIN_WEB || "http://localhost:3000";
-
-    res.status(302);
-    res.header("Location", redirectUrl);
-    res.send();
+  @Get('google/callback')
+  googleCallback(@Req() req: FastifyRequest, @Res() reply: FastifyReply) {
+    return this.finishSocialLogin(req, reply);
   }
 
-  // auth.controller.ts - GIỮ NGUYÊN
-  // @Get('google')
-  // @Public()
-  // @UseGuards(GoogleAuthGuard)
-  // async googleLogin() {
-  //   // Passport tự redirect
-  // }
-
-  // @Get('google/callback')
-  // @Public()
-  // @UseGuards(GoogleAuthGuard)
-  // async googleCallback(@Req() req, @Res() res) {
-  //   const loginResult = await this.authService.socialLogin(req.user);
-
-  //   res.cookie('accessToken', loginResult.data.tokens.accessToken, {
-  //     httpOnly: false,
-  //     path: '/',
-  //     sameSite: 'lax',
-  //   });
-
-  //   res.cookie('refreshToken', loginResult.data.tokens.refreshToken, {
-  //     httpOnly: false,
-  //     path: '/',
-  //     sameSite: 'lax',
-  //   });
-
-  //   return res.redirect(process.env.DOMAIN_WEB || 'http://localhost:7000');
-  // }
-
-  // --- FACEBOOK AUTH ---
-  @Get("facebook")
   @Public()
-  @UseGuards(AuthGuard("facebook"))
-  async facebookLogin() {
-    // Passport sẽ tự redirect tới Facebook
+  @UseGuards(FacebookAuthGuard)
+  @Get('facebook')
+  facebookLogin() {
+    // Passport tự chuyển hướng tới Facebook.
   }
 
-  @Get("facebook/callback")
   @Public()
-  @UseGuards(AuthGuard("facebook"))
-  async facebookCallback(@Req() req) {
-    return this.authService.socialLogin(req.user);
+  @UseGuards(FacebookAuthGuard)
+  @Get('facebook/callback')
+  facebookCallback(@Req() req: FastifyRequest, @Res() reply: FastifyReply) {
+    return this.finishSocialLogin(req, reply);
   }
 
-  @Get("me")
-  async me(@Req() req: FastifyRequest) {
-    const accessToken = req.headers["authorization"] as string;
-    return this.authService.getUserFromToken(`${accessToken}`);
+  @Get('me')
+  me(@CurrentUser() user: AuthUser) {
+    return this.authService.me(user);
+  }
+
+  @Put('profile')
+  updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDTO) {
+    return this.authService.updateProfile(user, dto);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: MINUTE } })
+  @HttpCode(HttpStatus.OK)
+  @Post('change-password')
+  changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDTO,
+  ) {
+    return this.authService.changePassword(user, dto);
+  }
+
+  @Get('sessions')
+  listSessions(@CurrentUser() user: AuthUser) {
+    return this.authService.listSessions(user);
+  }
+
+  @Delete('sessions')
+  revokeOtherSessions(@CurrentUser() user: AuthUser) {
+    return this.authService.revokeOtherSessions(user);
+  }
+
+  @Delete('sessions/:id')
+  revokeSession(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) sessionId: number,
+  ) {
+    return this.authService.revokeSession(user, sessionId);
+  }
+
+  private async finishSocialLogin(req: FastifyRequest, reply: FastifyReply) {
+    const profile = (req as unknown as { user: SocialProfile }).user;
+    const { tokens } = await this.authService.socialLogin(
+      profile,
+      clientMeta(req),
+    );
+    setAuthCookies(reply, tokens);
+    return reply
+      .status(302)
+      .header('Location', process.env.DOMAIN_WEB || 'http://localhost:3000')
+      .send();
+  }
+
+  private withCookies(
+    reply: FastifyReply,
+    result: { response: object; tokens: IssuedTokens | null },
+  ) {
+    if (result.tokens) setAuthCookies(reply, result.tokens);
+    return result.response;
   }
 }

@@ -10,20 +10,21 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 import { AiStockService } from './ai-stock.service';
 import { AiStockServiceToken, UserRole } from 'src/shared';
 import { Roles } from 'src/shared/decorator/roles.decorator';
-import { Public } from 'src/shared/decorator/is-public.decorator';
 import { AiStockAskDto, AiStockHistoryDto } from './ai-stock.dto';
 import { CurrentUser } from 'src/shared/decorator/current-user.decorator';
 import type { AuthUser } from 'src/shared/decorator/current-user.decorator';
 
 @ApiBearerAuth()
 @Controller('/ai-stock')
-@Roles(UserRole.USER)
+@Roles(UserRole.ADMIN)
 export class AiStockController {
   constructor(
     @Inject(AiStockServiceToken)
@@ -63,14 +64,22 @@ export class AiStockController {
   }
 
   // Endpoint chính: hỏi AI
+  // userId luôn lấy từ token: nếu tin client, ai cũng đọc được ngữ cảnh chat
+  // của người khác thông qua câu trả lời.
   @Post('/ask')
-  @Public()
-  ask(@Body() dto: AiStockAskDto) {
-    return this.aiStockService.askStockAi(dto);
+  @Roles(UserRole.USER)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  ask(@Body() dto: AiStockAskDto, @CurrentUser() user: AuthUser) {
+    return this.aiStockService.askStockAi({
+      userId: user.id,
+      question: dto.question,
+    });
   }
 
   // Lịch sử chat chỉ trả cho chính chủ (hoặc admin), không cho xem của người khác.
   @Get('history/:userId')
+  @Roles(UserRole.USER)
   async getHistory(
     @Param('userId', ParseIntPipe) userId: number,
     @CurrentUser() user: AuthUser,

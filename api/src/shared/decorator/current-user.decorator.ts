@@ -7,6 +7,7 @@ export interface AuthUser {
   email: string;
   role: UserRole;
   accountType: AccountType;
+  sessionId: number;
 }
 
 /**

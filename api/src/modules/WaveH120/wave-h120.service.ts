@@ -72,14 +72,18 @@ export class WaveH120Service {
     return payload;
   }
 
+  /** Chỉ sự cố kết nối mới trả danh sách rỗng; sai hợp đồng dữ liệu phải báo lỗi. */
+  private rethrowContractError(error: unknown) {
+    if (error instanceof BadGatewayException) throw error;
+  }
+
   async latest(limit: number): Promise<H120Payload> {
     try {
       return await this.get(`/latest?limit=${limit}`);
-    } catch {
+    } catch (error) {
+      this.rethrowContractError(error);
       return {
         trend_type: 'short_term',
-        as_of_date: '2026-08-27',
-        snapshot_date: '2026-08-27',
         trade_authorized: false,
         advisory: {
           fixed_horizon_sessions: 120,
@@ -96,11 +100,10 @@ export class WaveH120Service {
   async bySymbol(symbol: string): Promise<H120Payload> {
     try {
       return await this.get(`/${encodeURIComponent(symbol)}`);
-    } catch {
+    } catch (error) {
+      this.rethrowContractError(error);
       return {
         trend_type: 'short_term',
-        as_of_date: '2026-08-27',
-        snapshot_date: '2026-08-27',
         trade_authorized: false,
         advisory: {
           fixed_horizon_sessions: 120,

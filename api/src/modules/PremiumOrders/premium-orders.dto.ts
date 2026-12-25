@@ -1,23 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  IsEnum,
-} from 'class-validator';
+import { IsOptional, IsString, IsEnum } from 'class-validator';
 import { PremiumOrderStatus } from 'src/shared';
-
-export class CreatePremiumOrderDto {
-  @ApiProperty({ description: 'User ID thanh toán', example: 12 })
-  @IsNotEmpty()
-  @IsNumber()
-  userId: number;
-
-  @ApiProperty({ description: 'Số tiền Premium', example: 99000 })
-  @IsOptional()
-  amount?: number;
-}
 
 export class UpdatePremiumOrderStatusDto {
   @ApiProperty({

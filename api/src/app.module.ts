@@ -12,12 +12,18 @@ import { StocksModule } from './modules/Stocks/stocks.module';
 import { NewsModule } from './modules/News/news.module';
 import { StockRecommendationsModule } from './modules/StockRecommendation/stock-recommendations.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AiStockModule } from './modules/AiStock/ai-stock.module';
 import { StockPredictionModule } from './modules/StockPrediction/stock-prediction.module';
 import { PremiumOrdersModule } from './modules/PremiumOrders/premium-orders.module';
 import { WaveH120Module } from './modules/WaveH120/wave-h120.module';
 import { WaveV6Module } from './modules/WaveV6/wave-v6.module';
 import { CommunityModule } from './modules/Community/community.module';
+import { MarketModule } from './modules/Market/market.module';
+import { WatchlistModule } from './modules/Watchlist/watchlist.module';
+import { PriceAlertsModule } from './modules/PriceAlerts/price-alerts.module';
+import { NotificationsModule } from './modules/Notifications/notifications.module';
+import { PortfolioModule } from './modules/Portfolio/portfolio.module';
 // import { PayOSModule } from './modules/PayOS/payos.module';
 @Module({
   imports: [
@@ -34,7 +40,17 @@ import { CommunityModule } from './modules/Community/community.module';
     WaveH120Module,
     WaveV6Module,
     CommunityModule,
+    MarketModule,
+    WatchlistModule,
+    PriceAlertsModule,
+    NotificationsModule,
+    PortfolioModule,
     ScheduleModule.forRoot(),
+    // Chỉ các route gắn ThrottlerGuard (đăng nhập, AI, upload...) bị giới hạn.
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 60 }],
+      errorMessage: 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.',
+    }),
     // PayOSModule,
     PremiumOrdersModule,
   ],

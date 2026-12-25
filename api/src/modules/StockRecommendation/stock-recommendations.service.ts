@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Repository, Not, In } from 'typeorm';
+import { parsePaging } from 'src/shared/common/pagination';
 import { BaseServices } from '../Base/base.services';
 import { StockRecommendationEntity } from './stock-recommendations.entities';
 import { StockEntity } from '../Stocks/stocks.entities';
@@ -36,8 +37,7 @@ export class StockRecommendationsService
     query: Record<string, any>,
   ): Promise<BaseResDataI<StockRecommendationResI[] | null>> {
     try {
-      const page = Number(query.page) || 1;
-      const limit = Number(query.limit) || 10;
+      const { page, limit } = parsePaging(query.page, query.limit);
       const { page: _p, limit: _l, search, ...condition } = query;
       const qb = this.recommendationRepo
         .createQueryBuilder('rec')
@@ -131,7 +131,9 @@ export class StockRecommendationsService
         const symbol = rec.stock?.code;
         if (!symbol) continue;
 
-        const res = await fetch(pythonApiUrl(`/stock/${symbol}`));
+        const res = await fetch(pythonApiUrl(`/stock/${symbol}`), {
+          signal: AbortSignal.timeout(30_000),
+        });
         if (!res.ok) {
           throw new Error(`Python stock API returned HTTP ${res.status}`);
         }

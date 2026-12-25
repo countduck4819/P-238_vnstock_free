@@ -30,6 +30,10 @@ describe('WaveV6Service', () => {
 
   beforeEach(() => {
     process.env.PYTHON_API_URL = 'http://python_data:6060/api';
+    // Repo có sẵn file dự báo cục bộ; ở đây chỉ kiểm tra nhánh gọi Python.
+    jest
+      .spyOn(WaveV6Service.prototype as any, 'findPredictionDir')
+      .mockReturnValue(null);
   });
 
   afterEach(() => {

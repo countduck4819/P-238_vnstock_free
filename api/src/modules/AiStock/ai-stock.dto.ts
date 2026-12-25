@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
-import { AiStockAskReqI, AiStockHistoryReqI } from 'src/shared';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
+import { AiStockHistoryReqI } from 'src/shared';
 
 // DTO cho CRUD lịch sử (create/update)
 export class AiStockHistoryDto implements AiStockHistoryReqI {
@@ -33,15 +39,12 @@ export class AiStockHistoryDto implements AiStockHistoryReqI {
 }
 
 // DTO cho endpoint /ask
-export class AiStockAskDto implements AiStockAskReqI {
-  @ApiProperty({ example: 1 })
-  @IsNumber()
-  userId: number;
-
+export class AiStockAskDto {
   @ApiProperty({
     example: 'Đánh giá nhanh cổ phiếu VCB giúp tôi?',
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(1000, { message: 'Câu hỏi tối đa 1000 ký tự' })
   question: string;
 }

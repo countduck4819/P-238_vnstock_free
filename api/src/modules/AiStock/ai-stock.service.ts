@@ -2,6 +2,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  OnApplicationBootstrap,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
@@ -23,10 +24,12 @@ import { AiStockHistoryEntity } from './entities/ai-stock-history.entity';
 import { StockEntity } from '../Stocks/stocks.entities';
 import { pythonApiUrl } from 'src/shared/common/python-api';
 
+const UPSTREAM_TIMEOUT_MS = 30_000;
+
 @Injectable()
 export class AiStockService
   extends BaseServices<AiStockHistoryEntity>
-  implements AiStockServiceI
+  implements AiStockServiceI, OnApplicationBootstrap
 {
   private stockCodes: string[] = [];
   private readonly logger = new Logger(AiStockService.name);
@@ -60,7 +63,17 @@ export class AiStockService
       );
     }
 
-    this.loadStockCodes();
+  }
+
+  /** Chạy sau khi StockService đã đồng bộ danh sách mã vào DB. */
+  async onApplicationBootstrap() {
+    try {
+      await this.loadStockCodes();
+    } catch (error) {
+      this.logger.error(
+        `Không tải được danh sách mã: ${(error as Error).message}`,
+      );
+    }
   }
 
   private requireGroq(): Groq {
@@ -175,7 +188,9 @@ export class AiStockService
   private async fetchPrice(symbol: string) {
     try {
       const res = await firstValueFrom(
-        this.http.get(pythonApiUrl(`/stock/${symbol}`)),
+        this.http.get(pythonApiUrl(`/stock/${symbol}`), {
+          timeout: UPSTREAM_TIMEOUT_MS,
+        }),
       );
       return res.data;
     } catch {
@@ -187,7 +202,9 @@ export class AiStockService
   private async fetchFinance(symbol: string) {
     try {
       const res = await firstValueFrom(
-        this.http.get(pythonApiUrl(`/finance/${symbol}`)),
+        this.http.get(pythonApiUrl(`/finance/${symbol}`), {
+          timeout: UPSTREAM_TIMEOUT_MS,
+        }),
       );
       return res.data;
     } catch {
@@ -201,6 +218,7 @@ export class AiStockService
       const res = await firstValueFrom(
         this.http.get(pythonApiUrl(`/news/${symbol}`), {
           params: { symbol, limit: 1, page: 1 },
+          timeout: UPSTREAM_TIMEOUT_MS,
         }),
       );
 

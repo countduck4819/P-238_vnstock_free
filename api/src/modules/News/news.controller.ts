@@ -1,6 +1,15 @@
-import { Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { NewsServiceToken } from 'src/shared';
 import { NewsService } from './news.service';
 import { Public } from 'src/shared/decorator/is-public.decorator';
@@ -15,6 +24,8 @@ export class NewsController {
 
   //   Lấy batch từ JSON (và lưu vào DB nếu chưa có)
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Post('/import/:symbol')
   async importBatch(
     @Param('symbol') symbol: string,

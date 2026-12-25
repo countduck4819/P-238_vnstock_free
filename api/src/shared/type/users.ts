@@ -9,7 +9,7 @@ export interface UserI {
   fullName?: string;
   role?: UserRole;
   accountType?: AccountType;
-  avatar?: string;
+  avatar?: string | null;
   gender?: Gender;
   citizenId?: string;
   watchList: string[];

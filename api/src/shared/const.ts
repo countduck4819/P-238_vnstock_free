@@ -6,6 +6,8 @@ export const JwtAuthGuardToken = Symbol('JwtAuthGuard');
 // Users
 export const UsersServiceToken = Symbol('UserService');
 export const UsersRepository = Symbol('UsersRepository');
+export const UserSessionsRepository = Symbol('UserSessionsRepository');
+export const PasswordResetsRepository = Symbol('PasswordResetsRepository');
 
 // Auth
 export const AuthServiceToken = Symbol('AuthService');
@@ -60,6 +62,16 @@ export const CommunityMessageRepository = Symbol('CommunityMessageRepository');
 export const CommunityMessagesServiceToken = Symbol(
   'CommunityMessagesServiceToken',
 );
+
+// Market, watchlist, alerts, notifications, portfolio
+export const MarketServiceToken = Symbol('MarketService');
+export const WatchlistServiceToken = Symbol('WatchlistService');
+export const PriceAlertsRepository = Symbol('PriceAlertsRepository');
+export const PriceAlertsServiceToken = Symbol('PriceAlertsService');
+export const NotificationsRepository = Symbol('NotificationsRepository');
+export const NotificationsServiceToken = Symbol('NotificationsService');
+export const PortfolioRepository = Symbol('PortfolioRepository');
+export const PortfolioServiceToken = Symbol('PortfolioService');
 
 // Browser origins allowed to call the API and open the realtime socket.
 // Extra origins can be appended with a comma-separated CORS_ORIGINS env var.

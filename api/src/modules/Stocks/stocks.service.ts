@@ -11,7 +11,9 @@ import { StockEntity } from './stocks.entities';
 import { IndustryEntity } from '../Industries/industries.entities';
 import * as fs from 'fs';
 import * as path from 'path';
+import { parsePaging } from 'src/shared/common/pagination';
 import { pythonApiUrl } from 'src/shared/common/python-api';
+import { normalizeSymbol } from 'src/shared/common/symbol';
 
 @Injectable()
 export class StockService
@@ -194,7 +196,7 @@ export class StockService
   }
 
   async getCandleData(symbol: string) {
-    const sym = symbol.toUpperCase().trim();
+    const sym = normalizeSymbol(symbol);
     try {
       // 1. Try python upstream if available
       const res = await fetch(pythonApiUrl(`/stock/${sym}`), {
@@ -490,7 +492,12 @@ export class StockService
     }
   }
 
-  async paginate(condition: Record<string, any> = {}, page = 1, limit = 10) {
+  async paginate(
+    condition: Record<string, any> = {},
+    rawPage = 1,
+    rawLimit = 10,
+  ) {
+    const { page, limit } = parsePaging(rawPage, rawLimit);
     try {
       const qb = this.stockRepository
         .createQueryBuilder('stock')
@@ -506,8 +513,6 @@ export class StockService
         .andWhere('stock.deletedAt IS NULL');
 
       // 🎯 Bỏ qua page, limit
-      delete condition.page;
-      delete condition.limit;
 
       // 🔍 Nếu có search → tìm theo code hoặc name (ILIKE)
       if (condition.search) {
@@ -518,8 +523,7 @@ export class StockService
       }
 
       // Các điều kiện khác nếu có (industryId, ...)
-      for (const [key, value] of Object.entries(condition)) {
-        if (!value || key === 'search') continue;
+      for (const [key, value] of this.pickPublicColumns(condition)) {
         qb.andWhere(`stock.${key} = :${key}`, { [key]: value });
       }
 

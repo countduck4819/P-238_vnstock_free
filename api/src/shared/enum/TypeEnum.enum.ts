@@ -49,3 +49,23 @@ export enum PremiumOrderStatus {
   PAID = 'PAID',
   CANCEL = 'CANCEL',
 }
+
+export enum PriceAlertDirection {
+  ABOVE = 'ABOVE',
+  BELOW = 'BELOW',
+}
+
+export enum PriceAlertStatus {
+  ACTIVE = 'ACTIVE',
+  TRIGGERED = 'TRIGGERED',
+}
+
+export enum TradeSide {
+  BUY = 'BUY',
+  SELL = 'SELL',
+}
+
+export enum NotificationType {
+  PRICE_ALERT = 'PRICE_ALERT',
+  COMMENT = 'COMMENT',
+}

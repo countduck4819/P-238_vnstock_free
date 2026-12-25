@@ -9,6 +9,7 @@ import {
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { BaseServices } from '../Base/base.services';
 import { Repository } from 'typeorm';
+import { parsePaging } from 'src/shared/common/pagination';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -86,8 +87,7 @@ export class IndustryService
 
   /** Ghi đè lại find() → paginate riêng + đúng kiểu trả về */
   async find(query: Record<string, any>): Promise<any> {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 10;
+    const { page, limit } = parsePaging(query.page, query.limit);
     const { page: _p, limit: _l, search, ...condition } = query;
     const searchFilters = search ? { name: search } : undefined;
     const result = await this.paginateWithModifiedAt(
@@ -130,10 +130,8 @@ export class IndustryService
       .where(`${alias}.active = true`)
       .andWhere(`${alias}.deletedAt IS NULL`);
 
-    for (const [key, value] of Object.entries(condition)) {
-      if (value !== undefined && value !== null && value !== '') {
-        query.andWhere(`${alias}.${key} = :${key}`, { [key]: value });
-      }
+    for (const [key, value] of this.pickPublicColumns(condition)) {
+      query.andWhere(`${alias}.${key} = :${key}`, { [key]: value });
     }
 
     if (searchFilters && Object.keys(searchFilters).length > 0) {

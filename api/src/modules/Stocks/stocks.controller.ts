@@ -58,11 +58,8 @@ export class StockController {
   @Get()
   @Public()
   getAll(@Query() query: Record<string, any>) {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 10;
-
     // query có thể gồm { page, limit, search }
-    return this.stockService.paginate(query, page, limit);
+    return this.stockService.paginate(query, query.page, query.limit);
   }
 
   @Public()

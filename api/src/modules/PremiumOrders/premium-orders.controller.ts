@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Inject,
-  Logger,
   Param,
   Post,
   Put,
@@ -16,16 +15,12 @@ import { Roles } from 'src/shared/decorator/roles.decorator';
 import { Public } from 'src/shared/decorator/is-public.decorator';
 import { PremiumOrdersServiceToken, UserRole } from 'src/shared';
 
-import {
-  CreatePremiumOrderDto,
-  UpdatePremiumOrderStatusDto,
-} from './premium-orders.dto';
+import { UpdatePremiumOrderStatusDto } from './premium-orders.dto';
 import { PremiumOrdersService } from './premium-orders.service';
 
 @ApiBearerAuth()
 @Controller('/premium-orders')
 export class PremiumOrdersController {
-  private readonly logger = new Logger(PremiumOrdersService.name);
   constructor(
     @Inject(PremiumOrdersServiceToken)
     protected readonly service: PremiumOrdersService,
@@ -48,29 +43,16 @@ export class PremiumOrdersController {
   /** Tạo order + trả link thanh toán PayOS */
   @Post()
   @Roles(UserRole.USER)
-  create(@Body() dto: CreatePremiumOrderDto, @Req() req: any) {
-    return this.service.createPremiumOrder({
-      ...dto,
-      userId: req.user.id,
-    });
+  create(@Req() req: any) {
+    return this.service.createPremiumOrder(req.user.id);
   }
 
   /** Webhook */
   @Post('/webhook')
   @Public()
-  async webhook(@Body() body: any) {
-    this.logger.log(
-      `Webhook endpoint hit: orderCode=${body?.data?.orderCode ?? 'unknown'}`,
-    );
-
-    try {
-      const result = await this.service.handleWebhook(body);
-      this.logger.log('Webhook result:', result);
-      return result;
-    } catch (error) {
-      this.logger.error('Webhook controller error:', error);
-      return { ok: false, error: error.message };
-    }
+  webhook(@Body() body: any) {
+    // Lỗi hệ thống trả 5xx để PayOS gửi lại webhook thay vì mất thanh toán.
+    return this.service.handleWebhook(body);
   }
 
   @Put(':id')

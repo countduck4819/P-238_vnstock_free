@@ -36,14 +36,6 @@ export interface BaseServicesI<RequestI, ResponseI> {
 
 export interface UsersServiceI extends BaseServicesI<UserReqI, UserResI> {}
 
-export interface AuthServiceI extends BaseServicesI<UserReqI, UserResI> {
-  loginWithPassword: (data: any) => Promise<BaseResDataI<any>>;
-  refreshToken: (tokenData: {
-    refreshToken: string;
-  }) => Promise<BaseResDataI<any>>;
-  logout: (userId: number) => Promise<BaseResDataI<any>>;
-}
-
 export interface IndustryServiceI
   extends BaseServicesI<IndustryReqI, IndustryResI> {}
 

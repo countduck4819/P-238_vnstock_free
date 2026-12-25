@@ -10,7 +10,9 @@ import {
 import { BaseServices } from '../Base/base.services';
 import { NewsEntity } from './news.entities';
 import { Repository } from 'typeorm';
+import { parsePaging } from 'src/shared/common/pagination';
 import { pythonApiUrl } from 'src/shared/common/python-api';
+import { normalizeSymbol } from 'src/shared/common/symbol';
 
 @Injectable()
 export class NewsService
@@ -30,7 +32,7 @@ export class NewsService
 
   async getFromJson(symbol: string) {
     try {
-      const normalizedSymbol = symbol.toUpperCase().trim();
+      const normalizedSymbol = normalizeSymbol(symbol);
       const filePath = path.join(
         process.cwd(),
         '../data/news',
@@ -72,7 +74,9 @@ export class NewsService
 
   private async warmPythonNewsCache(symbol: string): Promise<void> {
     try {
-      await fetch(pythonApiUrl(`/news/${symbol}`));
+      await fetch(pythonApiUrl(`/news/${symbol}`), {
+        signal: AbortSignal.timeout(60_000),
+      });
     } catch {
       // python_data chưa sẵn sàng: caller trả NOT_FOUND.
     }
@@ -92,7 +96,7 @@ export class NewsService
     _page = 1,
     _limit = 10,
   ) {
-    const normalizedSymbol = symbol.toUpperCase().trim();
+    const normalizedSymbol = normalizeSymbol(symbol);
 
     const jsonRes = await this.getFromJson(
       normalizedSymbol,
@@ -228,15 +232,7 @@ export class NewsService
     limit = 10,
     symbol?: string,
   ) {
-    const safePage = Math.max(
-      Number(page) || 1,
-      1,
-    );
-
-    const safeLimit = Math.max(
-      Number(limit) || 10,
-      1,
-    );
+    const { page: safePage, limit: safeLimit } = parsePaging(page, limit);
 
     const qb = this.newsRepository
       .createQueryBuilder('news')
@@ -323,15 +319,7 @@ export class NewsService
     limit = 10,
     keyword?: string,
   ) {
-    const safePage = Math.max(
-      Number(page) || 1,
-      1,
-    );
-
-    const safeLimit = Math.max(
-      Number(limit) || 10,
-      1,
-    );
+    const { page: safePage, limit: safeLimit } = parsePaging(page, limit);
 
     const qb = this.newsRepository
       .createQueryBuilder('news')

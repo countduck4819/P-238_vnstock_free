@@ -1,29 +1,25 @@
-import { Injectable } from "@nestjs/common";
-import { PassportStrategy } from "@nestjs/passport";
-import { ExtractJwt, Strategy } from "passport-jwt";
-import { AccountType, UserRole } from "src/shared";
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { PassportStrategy } from '@nestjs/passport';
+import { ExtractJwt, Strategy } from 'passport-jwt';
+import { jwtSecret } from 'src/shared/common/jwt-secret';
+import type { AccessTokenPayload } from './session.service';
+import { SessionService } from './session.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor() {
+  constructor(private readonly sessions: SessionService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || "countduck4819",
+      secretOrKey: jwtSecret(),
     });
   }
 
-  async validate(payload: {
-    sub: number;
-    email: string;
-    role: UserRole;
-    accountType: AccountType;
-  }) {
-    return {
-      id: payload.sub,
-      email: payload.email,
-      role: payload.role,
-      accountType: payload.accountType,
-    };
+  async validate(payload: AccessTokenPayload) {
+    const user = await this.sessions.resolve(payload);
+    if (!user) {
+      throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực');
+    }
+    return user;
   }
 }

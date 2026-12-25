@@ -3,22 +3,25 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
   Inject,
   Param,
+  ParseIntPipe,
   Post,
   Put,
   Query,
-} from "@nestjs/common";
-import { UserRole, UsersServiceToken } from "src/shared";
-import { UsersService } from "./users.services";
-import { UserDTO } from "./users.dto";
-import { Roles } from "src/shared/decorator/roles.decorator";
-import { Public } from "src/shared/decorator/is-public.decorator";
-import { ApiBearerAuth, ApiQuery } from "@nestjs/swagger";
+} from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { UserRole, UsersServiceToken } from 'src/shared';
+import { Roles } from 'src/shared/decorator/roles.decorator';
+import { UpdateUserDTO, UserDTO } from './users.dto';
+import { UsersService } from './users.services';
 
+/**
+ * Quản trị tài khoản, chỉ ADMIN. Người dùng tự đăng ký qua /auth/register và
+ * tự sửa hồ sơ qua /auth/profile.
+ */
 @ApiBearerAuth()
-@Controller("/users")
+@Controller('/users')
 @Roles(UserRole.ADMIN)
 export class UsersController {
   constructor(
@@ -26,14 +29,10 @@ export class UsersController {
     protected usersService: UsersService,
   ) {}
 
-  @Get("query")
-  async getAllPagination(
-    @Query("page") page = 1,
-    @Query("limit") limit = 10,
-    @Query() query: Record<string, any> = {},
-  ) {
-    const { page: _, limit: __, ...filters } = query;
-    return this.usersService.paginate({}, Number(page), Number(limit), filters);
+  @Get('query')
+  async getAllPagination(@Query() query: Record<string, any>) {
+    const { page, limit, ...filters } = query;
+    return this.usersService.paginate({}, page, limit, filters);
   }
 
   @Get()
@@ -41,26 +40,23 @@ export class UsersController {
     return this.usersService.find();
   }
 
-  @Roles(UserRole.USER)
-  @Get("/:id")
-  get(@Param("id") id: number) {
+  @Get('/:id')
+  get(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.findOne(id);
   }
 
   @Post()
-  @Public()
   post(@Body() body: UserDTO) {
     return this.usersService.create(body);
   }
 
-  @Roles(UserRole.USER)
-  @Put("/:id")
-  put(@Param("id") id: number, @Body() body: UserDTO) {
+  @Put('/:id')
+  put(@Param('id', ParseIntPipe) id: number, @Body() body: UpdateUserDTO) {
     return this.usersService.updateOne(id, body);
   }
 
-  @Delete("/:id")
-  delete(@Param("id") id: number) {
+  @Delete('/:id')
+  delete(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.softDelete(id);
   }
 }

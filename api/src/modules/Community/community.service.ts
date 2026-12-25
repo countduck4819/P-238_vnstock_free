@@ -20,11 +20,14 @@ import {
   CommunityPostRepository,
   CommunitySaveRepository,
   HttpStatusCode,
+  NotificationsServiceToken,
+  NotificationType,
   ResponseCode,
   UserRole,
   UsersRepository,
 } from 'src/shared';
 import { AuthUser } from 'src/shared/decorator/current-user.decorator';
+import { NotificationsService } from '../Notifications/notifications.service';
 import { UsersEntities } from '../Users/users.entities';
 import {
   CreateCommunityCommentDto,
@@ -193,6 +196,8 @@ export class CommunityService implements OnModuleInit {
     @Inject(UsersRepository)
     private readonly usersRepo: Repository<UsersEntities>,
     private readonly realtime: CommunityRealtimeService,
+    @Inject(NotificationsServiceToken)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
@@ -397,7 +402,7 @@ export class CommunityService implements OnModuleInit {
     dto: CreateCommunityCommentDto,
     authUser: AuthUser,
   ) {
-    await this.findPost(postId);
+    const post = await this.findPost(postId);
     const author = toCommunityMember(await this.findMember(authUser.id));
 
     const saved = await this.commentRepo.save(
@@ -415,6 +420,15 @@ export class CommunityService implements OnModuleInit {
 
     const comment = toCommentView(saved);
     this.realtime.broadcast(ServerEvent.COMMENT_CREATED, comment);
+    if (post.userId && post.userId !== author.id) {
+      await this.notifications.create({
+        userId: post.userId,
+        type: NotificationType.COMMENT,
+        title: `${author.name} đã bình luận bài viết của bạn`.slice(0, 255),
+        body: dto.content.slice(0, 200),
+        link: '/cong-dong',
+      });
+    }
 
     return ok('Đã gửi bình luận thành công', comment);
   }

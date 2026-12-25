@@ -1,5 +1,4 @@
 import { HttpException, Inject, Logger } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
@@ -11,6 +10,7 @@ import {
 } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
 import { ALLOWED_ORIGINS, CommunityMessagesServiceToken } from 'src/shared';
+import { SessionService } from '../Auth/session.service';
 import { CommunityMessagesService } from './community-messages.service';
 import { CommunityRealtimeService } from './community-realtime.service';
 import {
@@ -48,7 +48,7 @@ export class CommunityGateway
   private readonly logger = new Logger(CommunityGateway.name);
 
   constructor(
-    private readonly jwtService: JwtService,
+    private readonly sessions: SessionService,
     private readonly realtime: CommunityRealtimeService,
     @Inject(CommunityMessagesServiceToken)
     private readonly messagesService: CommunityMessagesService,
@@ -132,13 +132,12 @@ export class CommunityGateway
     const token = (fromAuth ?? fromHeader ?? '').replace(/^Bearer\s+/i, '');
     if (!token) return null;
 
-    try {
-      const payload = await this.jwtService.verifyAsync<{ sub: number }>(token);
-      return Number(payload.sub) || null;
-    } catch {
+    const user = await this.sessions.verifyAccessToken(token);
+    if (!user) {
       client.emit('auth:error', { message: 'Phiên đăng nhập không hợp lệ' });
       return null;
     }
+    return user.id;
   }
 
   /** Runs an authenticated handler and converts the outcome into an ack. */

@@ -15,6 +15,7 @@ import { CommunityMessagesService } from './community-messages.service';
 import { CommunityRealtimeService } from './community-realtime.service';
 import { CommunityGateway } from './community.gateway';
 import { AuthModule } from '../Auth/auth.module';
+import { NotificationsModule } from '../Notifications/notifications.module';
 import { UserModule } from '../Users/users.module';
 import {
   DATA_SOURCE,
@@ -35,7 +36,7 @@ const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
 });
 
 @Module({
-  imports: [DatabaseModule, AuthModule, UserModule],
+  imports: [DatabaseModule, AuthModule, UserModule, NotificationsModule],
   controllers: [CommunityController],
   providers: [
     repository(CommunityPostRepository, CommunityPostEntity),

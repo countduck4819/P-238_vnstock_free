@@ -11,18 +11,21 @@ import fastifyCors from '@fastify/cors';
 import fastifyCookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 
+import { randomBytes } from 'crypto';
 import passport from 'passport';
 import { ALLOWED_ORIGINS } from './shared/const';
-// import { googleExpress } from './modules/Auth/google-express';
 
 async function bootstrap() {
+  const trustedProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({
       logger: true,
       keepAliveTimeout: 60000,
       requestTimeout: 65000,
-      trustProxy: true,
+      // Chỉ tin số proxy đứng trước (nginx). Tin tất cả thì client tự giả được
+      // X-Forwarded-For để né giới hạn tần suất.
+      trustProxy: (_address, hop) => hop < trustedProxyHops,
     }),
   );
 
@@ -55,7 +58,9 @@ async function bootstrap() {
       done();
     });
 
-  await app.register(multipart);
+  await app.register(multipart, {
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  });
 
   await app.register(fastifyCors, {
     origin: ALLOWED_ORIGINS,
@@ -65,14 +70,13 @@ async function bootstrap() {
   });
 
   await app.register(fastifyCookie, {
-    secret: process.env.COOKIE_SECRET || 'some-secret',
+    secret: process.env.COOKIE_SECRET || randomBytes(32).toString('hex'),
     parseOptions: {},
   });
 
   app.use(passport.initialize());
 
-  // app.use('/api', googleExpress);
-  app.useGlobalPipes(new ValidationPipe());
+  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
   app.setGlobalPrefix('api');
 
   const documentFactory = SwaggerModule.createDocument(app, config);

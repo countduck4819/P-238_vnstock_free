@@ -14,6 +14,11 @@ import {
   CommunityConversationEntity,
   CommunityMessageEntity,
 } from 'src/modules/Community/community.entities';
+import { UserSessionEntity } from 'src/modules/Users/user-session.entities';
+import { PasswordResetEntity } from 'src/modules/Users/password-reset.entities';
+import { PriceAlertEntity } from 'src/modules/PriceAlerts/price-alerts.entities';
+import { NotificationEntity } from 'src/modules/Notifications/notifications.entities';
+import { PortfolioTransactionEntity } from 'src/modules/Portfolio/portfolio.entities';
 import { DATA_SOURCE } from 'src/shared/const';
 import { DataSource } from 'typeorm';
 
@@ -43,9 +48,15 @@ export const databaseProviders = [
           CommunitySaveEntity,
           CommunityConversationEntity,
           CommunityMessageEntity,
+          UserSessionEntity,
+          PasswordResetEntity,
+          PriceAlertEntity,
+          NotificationEntity,
+          PortfolioTransactionEntity,
         ],
-        synchronize: true,
-        logging: true,
+        synchronize: process.env.DB_SYNCHRONIZE !== 'false',
+        // Log đầy đủ sẽ ghi cả tham số (hash mật khẩu, token, tin nhắn).
+        logging: process.env.DB_LOGGING === 'true' ? true : ['error', 'warn'],
       });
 
       return dataSource.initialize();

@@ -2,152 +2,153 @@ import {
   BadRequestException,
   Inject,
   Injectable,
-  UnauthorizedException,
-} from "@nestjs/common";
-import { BaseServices } from "../Base/base.services";
-import { UsersEntities } from "./users.entities";
+  NotFoundException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import {
-  AuthServiceToken,
-  HttpStatusCode,
-  ResponseCode,
+  EntityManager,
+  FindOptionsWhere,
+  IsNull,
+  Raw,
+  Repository,
+} from 'typeorm';
+import {
   UsersRepository,
+  UserSessionsRepository,
   UsersServiceI,
-} from "src/shared";
-import { IsNull, Repository } from "typeorm";
-import * as bcrypt from "bcrypt";
-import { emailRegex, filterObjectColumnPublic } from "src/shared/common/util";
+} from 'src/shared';
+import { ok } from 'src/shared/common/response';
+import { filterObjectColumnPublic } from 'src/shared/common/util';
+import { BaseServices } from '../Base/base.services';
+import { UserSessionEntity } from './user-session.entities';
+import { UsersEntities } from './users.entities';
+
+const BCRYPT_ROUNDS = 12;
+
+export const hashPassword = (password: string) =>
+  bcrypt.hash(password, BCRYPT_ROUNDS);
+
+const sameEmail = (email: string): FindOptionsWhere<UsersEntities> => ({
+  email: Raw((column) => `LOWER(${column}) = :email`, {
+    email: email.toLowerCase(),
+  }),
+});
 
 @Injectable()
 export class UsersService
   extends BaseServices<UsersEntities>
-  implements UsersServiceI {
-  protected privateColumns = ["refreshToken", "password"];
+  implements UsersServiceI
+{
+  protected privateColumns = ['password'];
 
   constructor(
     @Inject(UsersRepository)
     repository: Repository<UsersEntities>,
+    @Inject(UserSessionsRepository)
+    private readonly sessionRepository: Repository<UserSessionEntity>,
   ) {
     super(repository);
   }
 
+  /** Bản ghi kèm hash mật khẩu, chỉ dùng nội bộ để xác thực. */
+  findByEmailWithPassword(email: string) {
+    return this.findWithPassword(sameEmail(email));
+  }
+
+  findByIdWithPassword(id: number) {
+    return this.findWithPassword({ id });
+  }
+
+  toPublic(user: UsersEntities) {
+    return filterObjectColumnPublic(this.getPublishPropertyNameColumn(), user);
+  }
+
+  /**
+   * Tạo tài khoản; `password` bỏ trống khi đăng ký qua Google/Facebook. Khóa
+   * theo email trong transaction để hai request song song không tạo trùng.
+   */
+  async register(data: Partial<UsersEntities>): Promise<UsersEntities> {
+    const email = (data.email ?? '').trim().toLowerCase();
+    const password = data.password ? await hashPassword(data.password) : '';
+    return this.repository.manager.transaction(async (manager) => {
+      await this.assertEmailAvailable(manager, email);
+      return manager.save(
+        manager.create(UsersEntities, { ...data, email, password }),
+      );
+    });
+  }
+
   async create(dataReq: any) {
-    try {
-      const data: any = [];
-
-      if (!emailRegex.test(dataReq.email)) {
-        throw new BadRequestException("Email không hợp lệ");
-        // return {
-        //   status: HttpStatusCode.BAD_REQUEST,
-        //   code: ResponseCode.ERROR,
-        //   message: 'Email không hợp lệ',
-        //   data: null,
-        // };
-      }
-
-      if (dataReq.email) {
-        const existingUser = await this.repository.findOne({
-          where: {
-            email: dataReq.email,
-            active: true,
-            deletedAt: IsNull(),
-          },
-        });
-
-        if (existingUser) {
-          throw new BadRequestException("Email đã tồn tại");
-          // return {
-          //   status: HttpStatusCode.BAD_REQUEST,
-          //   code: ResponseCode.ERROR,
-          //   message: 'Email đã tồn tại',
-          //   data: null,
-          // };
-        }
-      }
-
-      if (dataReq.password) {
-        const saltRounds = 10;
-        dataReq.password = await bcrypt.hash(dataReq.password, saltRounds);
-      }
-
-      const result = await this.repository
-        .createQueryBuilder(this.getTableName())
-        .insert()
-        .values(dataReq)
-        .execute();
-
-      const id = result.identifiers[0]?.id;
-      if (!id) throw new Error("Insert failed");
-
-      let object = await this.repository.findOne({ where: { id } });
-      if (object && Object.keys(object).length > 0) {
-        object = filterObjectColumnPublic(
-          this.getPublishPropertyNameColumn(),
-          object,
-        ) as any;
-      }
-      data.push(object);
-      return {
-        status: HttpStatusCode.OK,
-        code: ResponseCode.SUCCESS,
-        message: `Tạo tài khoản user thành công!`,
-        data,
-      };
-    } catch (e) {
-      throw new BadRequestException(e);
-      // return {
-      //   status: HttpStatusCode.INTERNAL_ERROR,
-      //   code: ResponseCode.ERROR,
-      //   message: (e as Error).message,
-      //   data: null,
-      // };
-    }
+    const user = await this.register(dataReq);
+    return ok('Tạo tài khoản user thành công!', [this.toPublic(user)]) as any;
   }
 
   async updateOne(id: number, dataReq: any) {
-    try {
-      const data: any = [];
-      const newDataReq = this.convertDatabaseNameToProperty(dataReq);
-
-      // Nếu có password gửi lên → hash
-      if (newDataReq.password) {
-        if (newDataReq.password.trim() === "") {
-          // Nếu gửi password rỗng thì bỏ luôn, không update
-          delete newDataReq.password;
-        } else {
-          const saltRounds = 10;
-          newDataReq.password = await bcrypt.hash(
-            newDataReq.password,
-            saltRounds,
-          );
-        }
-      }
-
-      const query = this.repository.createQueryBuilder();
-      const updateResult = await query
-        .update(this.repository.target)
-        .set(newDataReq as any)
-        .where("id = :id", { id })
-        .andWhere("active = true")
-        .execute();
-
-      if (updateResult.affected === 0) {
-        throw new Error("Không tìm thấy user hoặc không thể cập nhật");
-      }
-      const object = await this.repository.findOne({ where: { id } });
-      data.push(object);
-      return {
-        status: HttpStatusCode.OK,
-        code: ResponseCode.SUCCESS,
-        message: `Cập nhật tài khoản thành công`,
-        data,
-      };
-    } catch (e) {
-      return {
-        status: HttpStatusCode.INTERNAL_ERROR,
-        code: ResponseCode.ERROR,
-        message: (e as Error).message,
-        data: null,
-      };
+    const changes = Object.fromEntries(
+      Object.entries(this.convertDatabaseNameToProperty(dataReq)).filter(
+        ([key, value]) => key !== 'id' && value !== undefined,
+      ),
+    ) as Partial<UsersEntities>;
+    if (changes.password) {
+      changes.password = await hashPassword(changes.password);
     }
+
+    await this.repository.manager.transaction(async (manager) => {
+      if (changes.email) {
+        await this.assertEmailAvailable(manager, changes.email, id);
+      }
+      const exists = await manager.existsBy(UsersEntities, {
+        id,
+        active: true,
+      });
+      if (!exists) throw new NotFoundException('Không tìm thấy user');
+      if (Object.keys(changes).length > 0) {
+        await manager.update(UsersEntities, id, changes as any);
+      }
+    });
+    if (changes.password) await this.revokeSessions(id);
+
+    const user = await this.repository.findOneByOrFail({ id });
+    return ok('Cập nhật tài khoản thành công', [this.toPublic(user)]) as any;
+  }
+
+  async softDelete(id: number) {
+    const result = await super.softDelete(id);
+    await this.revokeSessions(id);
+    return result;
+  }
+
+  private revokeSessions(userId: number) {
+    return this.sessionRepository.update(
+      { userId, revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
+  }
+
+  private async assertEmailAvailable(
+    manager: EntityManager,
+    email: string,
+    exceptId?: number,
+  ) {
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `users:${email.toLowerCase()}`,
+    ]);
+    const existing = await manager.findOne(UsersEntities, {
+      where: sameEmail(email),
+      select: { id: true },
+    });
+    if (existing && existing.id !== exceptId) {
+      throw new BadRequestException('Email đã tồn tại');
+    }
+  }
+
+  private findWithPassword(where: FindOptionsWhere<UsersEntities>) {
+    return this.repository
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where(where)
+      .andWhere('user.active = true')
+      .orderBy('user.id', 'ASC')
+      .getOne();
   }
 }

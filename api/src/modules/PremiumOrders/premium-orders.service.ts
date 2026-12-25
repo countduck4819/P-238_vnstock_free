@@ -5,8 +5,11 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { randomInt } from 'crypto';
 import { Repository } from 'typeorm';
+import { parsePaging } from 'src/shared/common/pagination';
 import { BaseServices } from '../Base/base.services';
+import { UsersEntities } from '../Users/users.entities';
 import { PremiumOrderEntity } from './premium-orders.entities';
 
 import {
@@ -20,7 +23,6 @@ import {
 } from 'src/shared';
 
 import {
-  CreatePremiumOrderDto,
   UpdatePremiumOrderStatusDto,
 } from './premium-orders.dto';
 import { PremiumOrderResI } from 'src/shared/type/premium-orders';
@@ -68,24 +70,26 @@ export class PremiumOrdersService
     return this.payOS;
   }
 
+  /** Mã đơn duy nhất: thời gian (ms) + 3 số ngẫu nhiên, vừa giới hạn của PayOS. */
   private generateOrderCode() {
-    const now = new Date();
-    return (
-      now.getFullYear().toString() +
-      String(now.getMonth() + 1).padStart(2, '0') +
-      String(now.getDate()).padStart(2, '0') +
-      String(now.getHours()).padStart(2, '0') +
-      String(now.getMinutes()).padStart(2, '0') +
-      String(now.getSeconds()).padStart(2, '0')
-    );
+    return `${Date.now()}${String(randomInt(1000)).padStart(3, '0')}`;
   }
 
-  async createPremiumOrder(dto: CreatePremiumOrderDto) {
+  /** Giá luôn lấy từ cấu hình máy chủ, không bao giờ từ client. */
+  private premiumPrice(): number {
+    const price = Number(process.env.PREMIUM_PRICE);
+    if (!Number.isInteger(price) || price <= 0) {
+      throw new ServiceUnavailableException('Chưa cấu hình giá gói Premium.');
+    }
+    return price;
+  }
+
+  async createPremiumOrder(userId: number) {
     try {
       const payOS = this.requirePayOS();
       const orderCode = this.generateOrderCode();
       const user = await this.userRepo.findOne({
-        where: { id: dto.userId },
+        where: { id: userId },
       });
 
       if (!user) {
@@ -97,11 +101,11 @@ export class PremiumOrdersService
         };
       }
 
-      const amount = dto.amount || Number(process.env.PREMIUM_PRICE);
+      const amount = this.premiumPrice();
 
       const order = await this.orderRepo.save({
         orderCode,
-        userId: dto.userId,
+        userId,
         amount: amount,
         status: PremiumOrderStatus.PENDING,
       });
@@ -109,7 +113,8 @@ export class PremiumOrdersService
       const body = {
         orderCode: Number(orderCode),
         amount: amount,
-        description: `Premium ${user?.fullName}`,
+        // PayOS giới hạn 25 ký tự nên không dùng họ tên.
+        description: `Premium ${user.id}`,
         returnUrl: `${process.env.DOMAIN_WEB}/payment/success`,
         cancelUrl: `${process.env.DOMAIN_WEB}/payment/cancel`,
       };
@@ -137,14 +142,20 @@ export class PremiumOrdersService
     query: Record<string, any>,
   ): Promise<BaseResDataI<PremiumOrderResI[] | null>> {
     try {
-      const page = Number(query.page) || 1;
-      const limit = Number(query.limit) || 10;
+      const { page, limit } = parsePaging(query.page, query.limit);
 
       const { page: _p, limit: _l, search, ...condition } = query;
 
       const qb = this.orderRepo
         .createQueryBuilder('order')
-        .leftJoinAndSelect('order.user', 'user')
+        .leftJoin('order.user', 'user')
+        .addSelect([
+          'user.id',
+          'user.username',
+          'user.fullName',
+          'user.email',
+          'user.accountType',
+        ])
         .orderBy('order.id', 'DESC')
         .skip((page - 1) * limit)
         .take(limit);
@@ -241,153 +252,57 @@ export class PremiumOrdersService
   //   return { ok: true };
   // }
   async handleWebhook(body: Webhook) {
-    this.logger.log('=== WEBHOOK RECEIVED ===');
-
-    if (!body) {
-      this.logger.error('Body is undefined or null');
-      return { ok: false, error: 'Empty body' };
+    let data: WebhookData;
+    try {
+      data = await this.requirePayOS().webhooks.verify(body);
+    } catch (error) {
+      this.logger.warn(`Webhook bị từ chối: ${(error as Error).message}`);
+      return { ok: false, error: 'Invalid webhook signature' };
     }
 
-    try {
-      const payOS = this.requirePayOS();
-      let verifiedData: WebhookData;
+    // Chữ ký chỉ bao phủ `data`, nên trạng thái đọc từ data.code thay vì
+    // trường `success` bên ngoài.
+    const paid = data.code === '00';
+    const orderCode = String(data.orderCode);
 
-      try {
-        verifiedData = await payOS.webhooks.verify(body);
-        this.logger.log('✅ Webhook verified successfully');
-      } catch (verifyError) {
-        const message =
-          verifyError instanceof Error
-            ? verifyError.message
-            : String(verifyError);
-
-        this.logger.error(`Webhook verify error: ${message}`);
-        return { ok: false, error: 'Invalid webhook signature' };
+    // Cập nhật đơn và nâng cấp tài khoản cùng thành công hoặc cùng thất bại;
+    // khóa hàng để webhook gửi lặp không xử lý hai lần.
+    return this.orderRepo.manager.transaction(async (manager) => {
+      const order = await manager
+        .createQueryBuilder(PremiumOrderEntity, 'premiumOrder')
+        .setLock('pessimistic_write')
+        .where('premiumOrder.orderCode = :orderCode', { orderCode })
+        .getOne();
+      if (!order) return { ok: false, error: 'Order not found' };
+      if (order.status === PremiumOrderStatus.PAID) {
+        return { ok: true, message: 'Already processed' };
       }
-
-      const {
-        orderCode,
-        amount,
-        reference,
-        transactionDateTime,
-        counterAccountBankName,
-        counterAccountNumber,
-        description,
-      } = verifiedData;
-
-      const { success } = body;
-
-      this.logger.log(`Processing order ${orderCode} - Success: ${success}`);
-
-      // ✅ Validate required fields
-      if (!orderCode || !amount) {
-        this.logger.error('Missing required fields:', { orderCode, amount });
-        return { ok: false, error: 'Missing required fields' };
-      }
-
-      // ✅ Xác định trạng thái dựa trên success
-      let internalStatus: PremiumOrderStatus;
-
-      if (success === true) {
-        internalStatus = PremiumOrderStatus.PAID;
-        this.logger.log('✅ Payment successful');
-      } else {
-        internalStatus = PremiumOrderStatus.CANCEL;
-        this.logger.log('❌ Payment failed/cancelled');
-      }
-
-      // ✅ Tìm order trong database
-      const order = await this.orderRepo.findOne({
-        where: { orderCode: orderCode.toString() },
-      });
-
-      if (!order) {
-        this.logger.error(`Order not found: ${orderCode}`);
-        return { ok: false, error: 'Order not found' };
-      }
-
-      this.logger.log('Order found:', {
-        id: order.id,
-        orderCode: order.orderCode,
-        userId: order.userId,
-        amount: order.amount,
-        currentStatus: order.status,
-      });
-
-      // ✅ Kiểm tra số tiền
-      if (+(order?.amount || Number(process.env.PREMIUM_PRICE)) !== +amount) {
+      if (Number(order.amount) !== Number(data.amount)) {
         this.logger.error(
-          `Số tiền không khớp: DB=${order.amount} vs PayOS=${amount}`,
+          `Đơn ${orderCode} lệch số tiền: DB=${order.amount}, PayOS=${data.amount}`,
         );
         return { ok: false, error: 'Amount mismatch' };
       }
 
-      // ✅ Nếu đã thanh toán rồi thì skip
-      if (order.status === PremiumOrderStatus.PAID) {
-        this.logger.log(`Order ${orderCode} already paid, skipping...`);
-        return { ok: true, message: 'Already processed' };
-      }
-
-      // ✅ Cập nhật order
-      await this.orderRepo.update(
-        { id: order.id },
-        {
-          status: internalStatus,
-          transactionId: reference,
-          paymentMethod: counterAccountBankName || 'BANK_TRANSFER',
-        },
-      );
-
-      this.logger.log(`✅ Order ${orderCode} updated to ${internalStatus}`);
-
-      // ✅ Nếu thanh toán thành công, nâng cấp user lên Premium
-      if (internalStatus === PremiumOrderStatus.PAID) {
-        const user = await this.userRepo.findOne({
-          where: { id: order.userId },
-        });
-
-        if (!user) {
-          this.logger.error(`User not found: ${order.userId}`);
-          return { ok: false, error: 'User not found' };
-        }
-
-        // Kiểm tra user đã Premium chưa
-        if (user.accountType === AccountType.PREMIUM) {
-          this.logger.log(`User ${order.userId} is already PREMIUM`);
-        } else {
-          // Cập nhật user lên Premium
-          await this.userRepo.update(order.userId, {
-            accountType: AccountType.PREMIUM,
-          });
-
-          this.logger.log(
-            `✅ User ${order.userId} (${user.username}) upgraded to PREMIUM`,
-          );
-        }
-
-        // Log chi tiết giao dịch
-        this.logger.log('✅ Transaction completed:', {
-          orderCode,
-          amount,
-          reference,
-          transactionDateTime,
-          bank: counterAccountBankName,
-          accountNumber: counterAccountNumber,
-          description,
+      const status = paid ? PremiumOrderStatus.PAID : PremiumOrderStatus.CANCEL;
+      await manager.update(PremiumOrderEntity, order.id, {
+        status,
+        transactionId: data.reference,
+        paymentMethod: data.counterAccountBankName || 'BANK_TRANSFER',
+      });
+      if (paid) {
+        await manager.update(UsersEntities, order.userId, {
+          accountType: AccountType.PREMIUM,
         });
       }
-
+      this.logger.log(`Đơn ${orderCode} chuyển sang ${status}`);
       return {
         ok: true,
         message: 'Webhook processed successfully',
         orderCode,
-        status: internalStatus,
+        status,
       };
-    } catch (error) {
-      this.logger.error('❌ Exception in handleWebhook:', error);
-      this.logger.error('Stack:', error.stack);
-      return { ok: false, error: error.message };
-    }
+    });
   }
 
   async onModuleInit() {
