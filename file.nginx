@@ -1,5 +1,29 @@
+# Mỗi khách giữ nguyên một tiến trình api (ip_hash) vì Socket.IO cần vậy.
+upstream finsight_api {
+    ip_hash;
+    server 127.0.0.1:8000;
+    # server 127.0.0.1:8001; # bật cùng profile "scale" của docker-compose.prod.yml
+    keepalive 64;
+}
+
+map $http_upgrade $finsight_connection {
+    default upgrade;
+    ''      '';
+}
+
+# Một địa chỉ IP gọi dồn dập thì bị chặn ở đây, không xuống tới api.
+limit_req_zone $binary_remote_addr zone=finsight_api:10m rate=30r/s;
+
 server {
     server_name fireant.io.vn www.fireant.io.vn;
+
+    # Ảnh tối đa 5MB, cộng phần bao của multipart.
+    client_max_body_size 6m;
+
+    gzip on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_types application/json application/javascript text/css image/svg+xml;
 
     # Next.js Web (port 3000)
     location / {
@@ -18,10 +42,10 @@ server {
     # Community realtime (Socket.IO on the NestJS API, port 8000).
     # Needs the WebSocket upgrade headers and long-lived connections.
     location /api/socket.io {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://finsight_api;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection $finsight_connection;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -33,7 +57,12 @@ server {
 
     # NestJS API (port 8000)
     location /api/ {
-        proxy_pass http://127.0.0.1:8000;
+        limit_req zone=finsight_api burst=90 nodelay;
+        limit_req_status 429;
+
+        proxy_pass http://finsight_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

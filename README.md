@@ -430,13 +430,39 @@ Giao diện ở `/cong-dong`, API ở `/api/community` (`api/src/modules/Communi
 - Thảo luận và Bài viết: gắn mã bằng `$FPT` hoặc `@FPT`, nhãn Tích cực/Tiêu cực, ảnh,
   thích, lưu, chia sẻ, bình luận và trả lời. Bảng tin lọc theo mới nhất, nổi bật,
   người đang theo, mã trong danh sách theo dõi và bài đã lưu.
-- Hội nhóm: nhóm mở hoặc nhóm kín do chủ nhóm duyệt thành viên. Bài trong nhóm không
-  xuất hiện ở bảng tin chung.
+- Hội nhóm: nhóm mở hoặc nhóm kín phải được duyệt. Bài trong nhóm không xuất hiện ở
+  bảng tin chung. Chủ nhóm phân quyền quản trị nhóm và chuyển quyền chủ nhóm; quản trị
+  nhóm duyệt, mời, cấm nhắn có thời hạn, mời ra, cấm vào lại và gỡ bài, tin nhắn.
+- Tin nhắn (`/cong-dong/tin-nhan`): nhắn riêng và chat nhóm, mỗi hội nhóm một phòng.
 - Khảo sát: khảo sát VN-Index được tạo tự động mỗi ngày, thành viên tạo thêm được.
 - Hồ sơ thành viên: theo dõi, nhắn tin, chặn. Danh sách đã chặn nằm ở `/settings`.
 - Báo cáo vi phạm được quản trị viên xử lý ở `/admin/reports`.
 
 Tải ảnh trong bài cần cấu hình Cloudinary của `api`.
+
+### Cập nhật trực tiếp
+
+Mỗi trình duyệt giữ một kết nối Socket.IO (`web/src/share/realtime`,
+`api/src/modules/Realtime`) cho tin nhắn, thông báo, bài mới, lượt thích, bình luận và
+trạng thái trực tuyến. Trình duyệt báo đang xem gì qua sự kiện `watch`, máy chủ chỉ gửi
+đúng phần đó. Đăng xuất hoặc thu hồi phiên sẽ ngắt socket ngay.
+
+### Chịu tải
+
+Đo trên máy 2 nhân chạy chung API, PostgreSQL và công cụ bắn tải, 200.000 bài, 100 kết
+nối song song:
+
+| Request | Trước | Sau |
+| --- | ---: | ---: |
+| Bảng tin, khách | 36/giây | khoảng 5.800/giây |
+| Bảng tin, đã đăng nhập | 37/giây | khoảng 650/giây |
+
+- Khách và bảng tin chung dùng bản nhớ tạm 2 giây; phân trang theo bài cuối, không đếm
+  toàn bảng. API trả `hasMore` và nhận `beforeId`, không còn `total`.
+- Cần thêm sức: chạy `docker compose -f docker-compose.prod.yml --profile scale up -d` và
+  mở dòng cổng `8001` trong `file.nginx`. Từ hai tiến trình `api` trở lên phải có
+  `REDIS_URL`; các tiến trình phụ đặt `RUN_JOBS=false` và `DB_SYNCHRONIZE=false`.
+- `file.nginx` giới hạn mỗi IP 30 request/giây (dồn tối đa 90), vượt thì trả 429.
 
 ## Machine Learning và advisory
 

@@ -28,12 +28,21 @@ services:
         depends_on:
             db:
                 condition: service_started
+            redis:
+                condition: service_started
             python_data:
                 condition: service_started
             finsight_api:
                 condition: service_started
         # Reinstall whenever package-lock.json changes (e.g. socket.io added).
-        command: ["sh", "-c", "cmp -s package-lock.json node_modules/.installed-lock.json || { npm ci && cp package-lock.json node_modules/.installed-lock.json; }; npm run start:dev"]
+        command: ["sh", "-c", "cmp -s package-lock.json node_modules/.installed-lock.json || { npm ci && cp package-lock.json node_modules/.installed-lock.json; }; npm run build && npm run start:prod"]
+        healthcheck:
+            test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 8000) + '/api/community/polls').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+            interval: 15s
+            timeout: 5s
+            retries: 5
+            start_period: 180s
+        restart: unless-stopped
         env_file:
             - .env
         environment:
@@ -41,10 +50,37 @@ services:
             - PYTHON_API_URL=http://python_data:6060/api
             - FINSIGHT_API_URL=http://finsight_api:6071
             - FINSIGHT_API_TIMEOUT_MS=120000
+            - REDIS_URL=redis://redis:6379
             - PGHOST=db
             - PGPORT=5432
             - DATABASE_URL=postgresql://countduck:countduck@db:5432/fireant_stock
             - FINANCIAL_DATABASE_URL=postgresql://countduck:countduck@db:5432/fireant_stock
+
+    # Tiến trình api thứ hai để chia tải, chỉ bật khi cần:
+    #   docker compose -f docker-compose.prod.yml --profile scale up -d
+    # rồi bỏ dấu # ở dòng cổng 8001 trong file.nginx. Dùng lại bản build của api.
+    api_2:
+        extends:
+            service: api
+        container_name: fireant_api_2
+        profiles: ["scale"]
+        command: ["npm", "run", "start:prod"]
+        ports: !override
+            - "127.0.0.1:8001:8000"
+        depends_on:
+            api:
+                condition: service_healthy
+        environment:
+            # Việc định kỳ và cập nhật cấu trúc bảng do api chính làm.
+            - RUN_JOBS=false
+            - DB_SYNCHRONIZE=false
+
+    # Nối socket, trạng thái trực tuyến và giới hạn tần suất giữa các tiến trình api.
+    redis:
+        container_name: fireant_redis
+        image: redis:7-alpine
+        restart: unless-stopped
+        command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-ttl"]
 
     web:
         container_name: fireant_web
