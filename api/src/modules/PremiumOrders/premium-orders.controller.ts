@@ -33,6 +33,13 @@ export class PremiumOrdersController {
     return this.service.findPaginated(query);
   }
 
+  /** Giá gói đang bán, để trang nâng cấp hiện đúng số tiền sẽ thu. */
+  @Public()
+  @Get('/price')
+  price() {
+    return this.service.getPrice();
+  }
+
   /** Chi tiết */
   @Get(':id')
   @Roles(UserRole.ADMIN)

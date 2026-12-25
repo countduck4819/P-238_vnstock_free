@@ -28,6 +28,8 @@ import {
 import { PremiumOrderResI } from 'src/shared/type/premium-orders';
 import { PayOS, type Webhook, type WebhookData } from '@payos/node';
 
+import { ok } from 'src/shared/common/response';
+
 @Injectable()
 export class PremiumOrdersService
   extends BaseServices<PremiumOrderEntity>
@@ -84,6 +86,10 @@ export class PremiumOrdersService
     return price;
   }
 
+  getPrice() {
+    return ok('Giá gói Premium', { price: this.premiumPrice() });
+  }
+
   async createPremiumOrder(userId: number) {
     try {
       const payOS = this.requirePayOS();
@@ -97,6 +103,15 @@ export class PremiumOrdersService
           status: HttpStatusCode.NOT_FOUND,
           code: ResponseCode.ERROR,
           message: 'Không tìm thấy user',
+          data: null,
+        };
+      }
+
+      if (user.accountType === AccountType.PREMIUM) {
+        return {
+          status: HttpStatusCode.BAD_REQUEST,
+          code: ResponseCode.ERROR,
+          message: 'Tài khoản đã là hội viên Premium',
           data: null,
         };
       }
