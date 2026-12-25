@@ -125,7 +125,6 @@ Next.js chạy trong thư mục `web` không tự đọc root `.env`. Tạo file
 INTERNAL_API_BASE_URL=http://127.0.0.1:8000/api
 INTERNAL_PYTHON_API_URL=http://127.0.0.1:6060/api
 
-JWT_SECRET=<GIỐNG_JWT_SECRET_CỦA_NESTJS>
 ```
 
 File này đã được `.gitignore` bảo vệ và không được commit. Trình duyệt gọi

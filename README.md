@@ -143,7 +143,7 @@ Các biến backend được code sử dụng:
 | `POSTGRES_USER` | Có | `<your-local-db-user>` | Tài khoản PostgreSQL |
 | `POSTGRES_PASSWORD` | Có | `<your-local-db-password>` | Mật khẩu PostgreSQL development |
 | `POSTGRES_DB` | Có | `<your-local-db-name>` | Database của ứng dụng |
-| `JWT_SECRET` | Có | `replace-with-a-long-random-secret` | Ký access/refresh token |
+| `JWT_SECRET` | Có | tạo bằng `openssl rand -hex 32` | Ký access token; API không khởi động nếu thiếu |
 | `COOKIE_SECRET` | Có | `replace-with-a-long-random-secret` | Ký cookie Fastify |
 | `DOMAIN_WEB` | Có | `http://localhost:3000` | Redirect về frontend sau authentication/payment |
 | `HOST_WEB` | Có cho AI stock | `http://localhost:3000` | Tạo liên kết bài viết trả về từ AI |
@@ -157,6 +157,7 @@ Các biến tích hợp tùy chọn:
 | --- | --- |
 | Google OAuth | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` |
 | Facebook OAuth | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`, `FACEBOOK_CALLBACK_URL` |
+| Email (quên mật khẩu) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` |
 | PayOS | `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PREMIUM_PRICE`, `DOMAIN` |
 | FastAPI/LLM | `OPENAI_API_KEY`, `MODEL_NAME`, `LLM_TEMPERATURE`, `APP_ENV`, `APP_HOST`, `APP_PORT`, `CORS_ORIGINS` |
 | LangSmith | `LANGCHAIN_API_KEY`, `LANGCHAIN_PROJECT`, `LANGCHAIN_TRACING_V2` |
@@ -181,12 +182,11 @@ Biến phía server của Next.js (đặt trong `web/.env.local` khi chạy ngo�
 ```env
 INTERNAL_API_BASE_URL=http://localhost:8000/api
 INTERNAL_PYTHON_API_URL=http://localhost:6060/api
-JWT_SECRET=replace-with-the-same-jwt-secret-as-backend
 ```
 
 `INTERNAL_API_BASE_URL` dùng cho rewrite `/api` và middleware làm mới token;
-`INTERNAL_PYTHON_API_URL` dùng cho rewrite `/python_api`. `JWT_SECRET` phải trùng
-backend để middleware đọc được role. `NEXT_PUBLIC_API_BASE_URL_PYTHON` chỉ cần khi
+`INTERNAL_PYTHON_API_URL` dùng cho rewrite `/python_api`. Web hỏi vai trò từ API nên
+không cần `JWT_SECRET`. `NEXT_PUBLIC_API_BASE_URL_PYTHON` chỉ cần khi
 muốn trình duyệt gọi thẳng một địa chỉ Flask khác (mặc định `/python_api`).
 
 ## Chạy development bằng terminal
@@ -253,8 +253,27 @@ npm run start:dev
 - Swagger: `http://localhost:8000/api`
 
 Các nhóm API chính gồm `auth`, `users`, `stocks`, `industries`, `news`,
-`stock-recommendations`, `stock-prediction`, `ai-stock`, `premium-orders` và
-`upload`.
+`stock-recommendations`, `stock-prediction`, `ai-stock`, `premium-orders`,
+`upload`, `market`, `watchlist`, `price-alerts`, `portfolio` và `notifications`.
+
+Đăng nhập và phân quyền:
+
+- Đăng ký công khai qua `POST /auth/register`; `/users` chỉ dành cho quản trị viên.
+- Access token sống 15 phút. Refresh token nằm trong cookie `httpOnly`, được đổi
+  mới sau mỗi lần dùng và lưu theo từng thiết bị ở bảng `user_sessions`.
+- Người dùng tự sửa hồ sơ (`PUT /auth/profile`), đổi mật khẩu, xem và đăng xuất
+  thiết bị (`/auth/sessions`), đặt lại mật khẩu qua email.
+
+Tính năng thị trường (giá đóng cửa phiên gần nhất, không phải realtime):
+
+| Trang | API | Nội dung |
+| --- | --- | --- |
+| `/bang-gia` | `/market/summary`, `/market/screener` | Chỉ số, độ rộng, top tăng/giảm, lọc theo giá, khối lượng, RSI, MA, đỉnh 52 tuần |
+| `/theo-doi` | `/watchlist`, `/price-alerts` | Danh sách theo dõi và cảnh báo giá |
+| `/danh-muc` | `/portfolio` | Sổ lệnh mua bán, giá vốn bình quân, lãi/lỗ |
+
+Bảng giá gồm rổ VN30 (`STOCK_WARM_SYMBOLS`) và mọi mã đã từng được mở; số mã
+tăng dần theo quota vnstock bản free.
 
 ### 4. Frontend
 
@@ -329,17 +348,20 @@ Invoke-RestMethod `
   -Body $loginBody
 ```
 
-Hỏi AI Stock; endpoint này cần `GROQ_API_KEY` và Python data service:
+Hỏi AI Stock; endpoint này cần đăng nhập, `GROQ_API_KEY` và Python data service:
 
 ```powershell
+$login = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/auth/login" -ContentType "application/json" -Body $loginBody
+$headers = @{ Authorization = "Bearer $($login.data.tokens.accessToken)" }
+
 $questionBody = @{
-    userId = 1
     question = "Đánh giá nhanh cổ phiếu FPT dựa trên giá, tài chính và tin tức gần nhất"
 } | ConvertTo-Json
 
 Invoke-RestMethod `
   -Method Post `
   -Uri "http://localhost:8000/api/ai-stock/ask" `
+  -Headers $headers `
   -ContentType "application/json" `
   -Body $questionBody
 ```

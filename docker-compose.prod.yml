@@ -13,7 +13,7 @@ services:
 
     api:
         container_name: fireant_api
-        image: node:22.9.0
+        image: node:22
         working_dir: /app/api
         volumes:
             - ./api:/app/api
@@ -48,7 +48,7 @@ services:
 
     web:
         container_name: fireant_web
-        image: node:22.9.0
+        image: node:22
         working_dir: /app/web
         volumes:
             - ./web:/app/web
@@ -76,7 +76,9 @@ services:
             - "--config"
             - "/etc/ngrok.yml"
         volumes:
-            - ./ngrok.yml:/etc/ngrok.yml
+            - ./ngrok.yml:/etc/ngrok.yml:ro
+        environment:
+            - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN:-}
         ports:
             - "127.0.0.1:4040:4040"
         depends_on:

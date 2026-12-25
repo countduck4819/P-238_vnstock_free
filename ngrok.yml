@@ -1,5 +1,5 @@
 version: "2"
-authtoken: 35Z9xKEpZOLkYeVz0weXaghHzS7_4C4sU6nykkUNLVMPy9kQ2
+# Token đọc từ biến môi trường NGROK_AUTHTOKEN; không ghi vào file này.
 tunnels:
     api:
         addr: fireant_api:8000
