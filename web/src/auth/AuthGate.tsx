@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Loading from "@/share/components/Loading";
 import { publicRouters } from "@/share/const/const";
 
-const publicRoutes = ["/", ...publicRouters, "/nang-cap-hoi-vien"];
+const publicRoutes = ["/", ...publicRouters];
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
     const { user, loading, isAuthenticated } = useAuth();

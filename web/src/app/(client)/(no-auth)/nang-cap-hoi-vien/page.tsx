@@ -17,9 +17,7 @@ export default function CheckoutPremiumPage() {
             return;
         }
 
-        const res = await api.post("/premium-orders", {
-            userId: Number(user.id),
-        });
+        const res = await api.post("/premium-orders");
 
         const checkoutUrl =
             res.data?.data?.payLink?.checkoutUrl || res.data?.checkoutUrl;

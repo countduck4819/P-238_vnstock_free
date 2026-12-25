@@ -1,5 +1,6 @@
 import { Role } from "@/share/enum";
 import { AccountType } from "@/store/users/user.reducer";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -16,7 +17,7 @@ export function renderWithEmbed(html: string) {
         .replace(/<br\s*\/?>/gi, "")
         .replace(/<[^>]*>\s*Tài liệu đính kèm\s*<\/[^>]*>/gi, "");
 
-    return html; // Giữ lại nội dung text thuần
+    return sanitizeHtml(html);
 }
 
 export function canAccess(

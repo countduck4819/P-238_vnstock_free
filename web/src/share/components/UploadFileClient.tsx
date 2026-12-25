@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { API_BASE } from "@/utils/axiosInstance";
+import { toast } from "react-toastify";
+import { api } from "@/utils/axiosInstance";
 
 interface UploadFileProps {
     name: string;
@@ -26,21 +27,17 @@ export function UploadFileClient({
 
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE}/upload/avatar`, {
-                method: "POST",
-                body: formData,
+            const { data } = await api.post("/upload/avatar", formData, {
+                headers: { "Content-Type": "multipart/form-data" },
             });
-
-            const data = await res.json();
             if (data?.data?.url) {
                 setPreview(data.data.url);
                 onUploadComplete(data.data.url);
             } else {
-                alert("Upload thất bại");
+                toast.error(data?.message || "Tải ảnh lên thất bại");
             }
-        } catch (err) {
-            console.error("Upload error:", err);
-            alert("Lỗi upload ảnh");
+        } catch {
+            // api đã hiện thông báo lỗi.
         } finally {
             setLoading(false);
         }

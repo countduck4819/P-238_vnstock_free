@@ -5,6 +5,7 @@ import StockRecommendationTabs from "@/share/components/home/StockRecommendation
 import MarketNewsFeed from "@/share/components/home/MarketNewsFeed";
 import CommunityPostsWidget from "@/share/components/home/CommunityPostsWidget";
 import { useEffect, useRef, useState } from "react";
+import { useMarketIndices } from "@/hooks/use-market-indices";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { AccountType } from "@/store/users/user.reducer";
@@ -13,6 +14,7 @@ import {
     Activity,
     LineChart as ChartIcon,
     TrendingUp,
+    Minus,
     TrendingDown,
     Sparkles,
 } from "lucide-react";
@@ -40,73 +42,15 @@ const SYMBOL_MAP: Record<string, string> = {
     MBB: "HOSE:MBB",
 };
 
-const MOCK_INDICES = [
-    {
-        code: "HNXINDEX",
-        name: "Chỉ số HNX-Index",
-        exchange: "HNX",
-        value: "234.10",
-        change: "+1.12 (+0.48%)",
-    },
-    {
-        code: "UPINDEX",
-        name: "Chỉ số UPCoM",
-        exchange: "UPCOM",
-        value: "89.05",
-        change: "-0.21 (-0.23%)",
-    },
-    {
-        code: "VN30",
-        name: "Chỉ số VN30",
-        exchange: "HOSE",
-        value: "1,245.77",
-        change: "+4.10 (+0.33%)",
-    },
-];
-
 export default function HomePage() {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [tvReady, setTvReady] = useState(false);
     const [current, setCurrent] = useState<string>("HNXINDEX");
-    const [indices, setIndices] = useState(MOCK_INDICES);
+    const indices = useMarketIndices();
     const { resolvedTheme } = useTheme();
     const { user } = useAuth();
 
     const isPremium = user?.accountType === AccountType.PREMIUM || user?.role === Role.Admin;
-
-    useEffect(() => {
-        const fetchOverview = async () => {
-            try {
-                const res = await fetch("/api/stocks/overview");
-                if (res.ok) {
-                    const json = await res.json();
-                    const data = json?.data || json;
-                    if (data && typeof data === "object") {
-                        setIndices((prev) =>
-                            prev.map((item) => {
-                                const live = data[item.code];
-                                if (live && live.price) {
-                                    const sign = live.change >= 0 ? "+" : "";
-                                    return {
-                                        ...item,
-                                        value: Number(live.price).toLocaleString("vi-VN", {
-                                            minimumFractionDigits: 2,
-                                            maximumFractionDigits: 2,
-                                        }),
-                                        change: `${sign}${Number(live.change).toFixed(2)}%`,
-                                    };
-                                }
-                                return item;
-                            })
-                        );
-                    }
-                }
-            } catch {
-                // Ignore
-            }
-        };
-        void fetchOverview();
-    }, []);
 
     useEffect(() => {
         if (window?.TradingView) {
@@ -229,7 +173,7 @@ export default function HomePage() {
                                     </h3>
                                 </div>
                                 <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                                    Realtime Feed
+                                    Phiên gần nhất
                                 </span>
                             </div>
 
@@ -237,8 +181,9 @@ export default function HomePage() {
                             <div className="p-2 space-y-1.5 bg-slate-50/30 dark:bg-slate-900/50">
                                 {indices.map((item) => {
                                     const isActive = item.code === current;
-                                    const isDown = item.change.trim().startsWith("-");
-                                    const TrendIcon = isDown ? TrendingDown : TrendingUp;
+                                    const isDown = item.change.startsWith("-");
+                                    const isUp = item.change.startsWith("+");
+                                    const TrendIcon = isDown ? TrendingDown : isUp ? TrendingUp : Minus;
 
                                     return (
                                         <button
@@ -277,7 +222,9 @@ export default function HomePage() {
                                                     className={`inline-flex items-center gap-1 font-mono font-semibold text-[11px] px-2 py-0.5 rounded-md ${
                                                         isDown
                                                             ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                                                            : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                                            : isUp
+                                                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                                              : "bg-slate-500/10 text-slate-500 dark:text-slate-400"
                                                     }`}
                                                 >
                                                     <TrendIcon size={12} />

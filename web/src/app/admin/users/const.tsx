@@ -164,8 +164,8 @@ export const FieldCrud: CrudField[] = [
         type: "password",
         required: true,
         validate: (value) => {
-            if (!value) return "Mật khẩu là bắt buộc";
-            if (value.length < 6) return "Mật khẩu phải có ít nhất 6 ký tự";
+            // Khi sửa, để trống nghĩa là giữ nguyên mật khẩu cũ.
+            if (value && value.length < 8) return "Mật khẩu phải có ít nhất 8 ký tự";
             return null;
         },
     },
@@ -175,8 +175,7 @@ export const FieldCrud: CrudField[] = [
         type: "password",
         required: true,
         validate: (value, allValues) => {
-            if (!value) return "Vui lòng nhập xác nhận mật khẩu";
-            if (allValues?.password && value !== allValues?.password)
+            if ((allValues?.password || "") !== (value || ""))
                 return "Mật khẩu xác nhận không khớp";
             return null;
         },
@@ -200,8 +199,6 @@ export const FieldCrud: CrudField[] = [
         options: [
             { label: "Admin", value: RoleGuard.ADMIN },
             { label: "User", value: RoleGuard.USER },
-            { label: "Free", value: RoleGuard.FREE },
-            { label: "Premium", value: RoleGuard.PREMIUM },
         ],
     },
     {

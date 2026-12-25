@@ -10,6 +10,7 @@ import stockPredictionReducer from "@/store/stock-prediction/stock-prediction.re
 import premiumOrdersReducer from "@/store/premium-orders/premium-orders.reducer";
 import communityReducer from "@/store/community/community.reducer";
 import communityChatReducer from "@/store/community-chat/community-chat.reducer";
+import watchlistReducer from "@/store/watchlist/watchlist.reducer";
 import { combineReducers } from "@reduxjs/toolkit";
 
 export const rootReducer = combineReducers({
@@ -25,4 +26,5 @@ export const rootReducer = combineReducers({
     premiumOrders: premiumOrdersReducer,
     community: communityReducer,
     communityChat: communityChatReducer,
+    watchlist: watchlistReducer,
 });

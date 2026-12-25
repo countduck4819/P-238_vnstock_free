@@ -19,6 +19,7 @@ import {
     PieChart,
     Bot,
     TrendingUp,
+    Minus,
     TrendingDown,
     Activity,
     Zap,
@@ -35,36 +36,13 @@ import Link from "next/link";
 import { useAuth } from "@/auth/AuthProvider";
 import { AccountType } from "@/store/users/user.reducer";
 import { Role } from "@/share/enum";
+import { useMarketIndices } from "@/hooks/use-market-indices";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import {
     HoverCard,
     HoverCardContent,
     HoverCardTrigger,
 } from "@/components/ui/hover-card";
-
-const MOCK_INDICES = [
-    {
-        code: "HNXINDEX",
-        name: "Chỉ số HNX-Index",
-        exchange: "HNX",
-        value: "234.10",
-        change: "+1.12 (+0.48%)",
-    },
-    {
-        code: "UPINDEX",
-        name: "Chỉ số UPCoM",
-        exchange: "UPCOM",
-        value: "89.05",
-        change: "-0.21 (-0.23%)",
-    },
-    {
-        code: "VN30",
-        name: "Chỉ số VN30",
-        exchange: "HOSE",
-        value: "1,245.77",
-        change: "+4.10 (+0.33%)",
-    },
-];
 
 const SYMBOL_MAP: Record<string, string> = {
     HNXINDEX: "HNX:HNXINDEX",
@@ -160,41 +138,7 @@ export default function FinSightSoftware({ onSelect, currentSymbol = "HNXINDEX" 
     const isPremium = user?.accountType === AccountType.PREMIUM || user?.role === Role.Admin;
 
     const [isMobileClient, setIsMobileClient] = useState<boolean>(false);
-    const [indices, setIndices] = useState(MOCK_INDICES);
-
-    useEffect(() => {
-        const fetchOverview = async () => {
-            try {
-                const res = await fetch("/api/stocks/overview");
-                if (res.ok) {
-                    const json = await res.json();
-                    const data = json?.data || json;
-                    if (data && typeof data === "object") {
-                        setIndices((prev) =>
-                            prev.map((item) => {
-                                const live = data[item.code];
-                                if (live && live.price) {
-                                    const sign = live.change >= 0 ? "+" : "";
-                                    return {
-                                        ...item,
-                                        value: Number(live.price).toLocaleString("vi-VN", {
-                                            minimumFractionDigits: 2,
-                                            maximumFractionDigits: 2,
-                                        }),
-                                        change: `${sign}${Number(live.change).toFixed(2)}%`,
-                                    };
-                                }
-                                return item;
-                            })
-                        );
-                    }
-                }
-            } catch {
-                // Ignore
-            }
-        };
-        void fetchOverview();
-    }, []);
+    const indices = useMarketIndices();
 
     useEffect(() => {
         const checkDevice = () => {
@@ -469,8 +413,9 @@ export default function FinSightSoftware({ onSelect, currentSymbol = "HNXINDEX" 
                                 <div className="p-2 grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50/30 dark:bg-slate-900/50">
                                     {indices.map((item) => {
                                         const isActive = item.code === selectedSymbol;
-                                        const isDown = item.change.trim().startsWith("-");
-                                        const TrendIcon = isDown ? TrendingDown : TrendingUp;
+                                        const isDown = item.change.startsWith("-");
+                                        const isUp = item.change.startsWith("+");
+                                        const TrendIcon = isDown ? TrendingDown : isUp ? TrendingUp : Minus;
 
                                         return (
                                             <button
@@ -508,7 +453,9 @@ export default function FinSightSoftware({ onSelect, currentSymbol = "HNXINDEX" 
                                                     <div
                                                         className={`inline-flex items-center gap-1 font-mono font-semibold text-[11px] px-1.5 py-0.5 rounded-md shrink-0 ${isDown
                                                                 ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                                                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                                                : isUp
+                                                                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                                                  : "bg-slate-500/10 text-slate-500 dark:text-slate-400"
                                                             }`}
                                                     >
                                                         <TrendIcon size={12} />

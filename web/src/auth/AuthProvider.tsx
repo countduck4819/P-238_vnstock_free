@@ -1,10 +1,16 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import jwt from "jsonwebtoken";
 import { Role } from "@/share/enum";
 import { AccountType, Gender } from "@/store/users/user.reducer";
-import { api, API_BASE } from "@/utils/axiosInstance";
+import {
+    api,
+    API_BASE,
+    clearClientSession,
+    getCookie,
+    hasSession,
+    refreshAccessToken,
+} from "@/utils/axiosInstance";
 import { usePathname } from "next/navigation";
 
 export interface User {
@@ -18,7 +24,8 @@ export interface User {
     gender?: Gender;
     accountType?: AccountType;
     avatar?: string;
-    exp?: number;
+    /** false khi tài khoản tạo bằng Google và chưa đặt mật khẩu. */
+    hasPassword?: boolean;
 }
 
 interface AuthContextType {
@@ -31,50 +38,35 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const fetchMe = (token: string) =>
+    fetch(`${API_BASE}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
     const pathname = usePathname();
-    const getAccessToken = () => {
-        const match = document.cookie.match(/accessToken=([^;]+)/);
-        return match ? match[1] : null;
-    };
 
     useEffect(() => {
-        if (!user && !loading) refetchUser();
+        if (!user && !loading && hasSession()) refetchUser();
     }, [pathname]);
 
     useEffect(() => {
-        const token = getAccessToken();
-        if (token) {
-            try {
-                const decoded = jwt.decode(token) as User | null;
-                if (decoded) setUser(decoded);
-            } catch {}
-        }
         refetchUser();
     }, []);
 
     const refetchUser = async () => {
-        const token = getAccessToken();
-        if (!token) {
-            setUser(null);
-            setLoading(false);
-            return;
-        }
-
+        if (!user) setLoading(true);
         try {
-            setLoading(true);
-            const res = await fetch(
-                `${API_BASE}/auth/me`,
-                {
-                    headers: { Authorization: `Bearer ${token}` },
-                    credentials: "include",
-                }
-            );
-            if (!res.ok) throw new Error("Unauthorized");
-            const { data } = await res.json();
-            setUser(data?.[0]);
+            let token = getCookie("accessToken");
+            if (!token && hasSession()) token = await refreshAccessToken();
+            let res = token ? await fetchMe(token) : null;
+            if (res?.status === 401 && hasSession()) {
+                token = await refreshAccessToken();
+                res = token ? await fetchMe(token) : null;
+            }
+            setUser(res?.ok ? ((await res.json()).data?.[0] ?? null) : null);
         } catch {
             setUser(null);
         } finally {
@@ -83,11 +75,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const logout = async () => {
-        await api.post("/auth/logout");
-        document.cookie = "accessToken=; Max-Age=0; Path=/";
-        document.cookie = "refreshToken=; Max-Age=0; Path=/";
-        setUser(null);
-        window.location.href = "/";
+        try {
+            await api.post("/auth/logout");
+        } finally {
+            // Mất mạng vẫn phải đăng xuất được trên thiết bị này.
+            clearClientSession();
+            setUser(null);
+            window.location.href = "/";
+        }
     };
 
     return (

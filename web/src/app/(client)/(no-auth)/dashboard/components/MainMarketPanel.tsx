@@ -11,88 +11,23 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { RefreshCw, Layers, CheckCircle2 } from "lucide-react";
 import { pythonApiUrl } from "@/utils/pythonApi";
 
-// Dữ liệu tạm cố định (0ms) khi người dùng chưa có bộ nhớ đệm cache
-const DEFAULT_STOCK_MAP: Record<string, { weight: number; change: number }> = {
-    // Tài chính / Ngân hàng / Chứng khoán
-    VCB: { weight: 68, change: 1.20 },
-    BID: { weight: 62, change: 0.45 },
-    CTG: { weight: 60, change: 1.85 },
-    TCB: { weight: 58, change: 2.10 },
-    MBB: { weight: 56, change: -0.60 },
-    VPB: { weight: 54, change: 0.80 },
-    ACB: { weight: 52, change: 1.55 },
-    STB: { weight: 50, change: -1.25 },
-    HDB: { weight: 48, change: 0.40 },
-    SHB: { weight: 46, change: 0.00 },
-    SSI: { weight: 56, change: 2.35 },
-    VND: { weight: 48, change: 1.70 },
-    VIX: { weight: 46, change: 3.10 },
-    VCI: { weight: 44, change: 0.90 },
-    HCM: { weight: 42, change: 1.45 },
-    VDS: { weight: 38, change: -0.80 },
-    ORS: { weight: 36, change: 0.50 },
-    EVS: { weight: 35, change: 0.00 },
-
-    // Bất động sản
-    VHM: { weight: 66, change: 0.90 },
-    VIC: { weight: 64, change: -0.45 },
-    VRE: { weight: 52, change: 1.10 },
-    NVL: { weight: 48, change: -2.15 },
-    PDR: { weight: 46, change: 1.85 },
-    DIG: { weight: 48, change: 2.40 },
-    DXG: { weight: 46, change: 1.20 },
-    KDH: { weight: 44, change: 0.60 },
-    NLG: { weight: 42, change: 1.50 },
-    CEO: { weight: 42, change: -1.10 },
-    TCH: { weight: 40, change: 0.80 },
-    SCR: { weight: 37, change: -0.75 },
-    LDG: { weight: 36, change: -3.20 },
-    DLG: { weight: 35, change: 0.00 },
-
-    // Thép & Vật liệu
-    HPG: { weight: 66, change: 1.95 },
-    GVR: { weight: 54, change: 2.10 },
-    DGC: { weight: 52, change: 3.40 },
-    HSG: { weight: 46, change: 1.40 },
-    NKG: { weight: 44, change: 1.15 },
-    DPM: { weight: 42, change: -0.65 },
-    DCM: { weight: 42, change: 0.45 },
-    BFC: { weight: 38, change: 1.20 },
-    AAA: { weight: 36, change: -0.80 },
-    PLC: { weight: 35, change: 0.00 },
-
-    // Công nghệ
-    FPT: { weight: 68, change: 1.39 },
-    VTP: { weight: 48, change: 1.80 },
-    CMG: { weight: 44, change: 0.75 },
-    ELC: { weight: 38, change: -1.10 },
-    SAM: { weight: 36, change: -0.50 },
-    ITD: { weight: 35, change: 0.00 },
-
-    // Bán lẻ & Tiêu dùng
-    VNM: { weight: 66, change: -0.32 },
-    MWG: { weight: 64, change: 2.85 },
-    MSN: { weight: 60, change: 1.60 },
-    SAB: { weight: 52, change: -0.35 },
-    PNJ: { weight: 50, change: 1.90 },
-    KDC: { weight: 42, change: 0.20 },
-    HAG: { weight: 44, change: 3.60 },
-    QNS: { weight: 40, change: 0.80 },
-    BHN: { weight: 37, change: -0.50 },
-    TLG: { weight: 35, change: 0.00 },
-
-    // Công nghiệp
-    GEX: { weight: 54, change: 2.10 },
-    GMD: { weight: 50, change: 1.30 },
-    VCG: { weight: 48, change: 0.90 },
-    HHV: { weight: 44, change: -0.70 },
-    CII: { weight: 44, change: 1.45 },
-    PC1: { weight: 42, change: 0.50 },
-    HAH: { weight: 40, change: 2.80 },
-    VSC: { weight: 38, change: -0.40 },
+// Kích thước ô trên bản đồ. Đây không phải số liệu thị trường; % thay đổi luôn
+// lấy từ API, mã chưa có dữ liệu hiện màu xám và dấu "—".
+const DEFAULT_WEIGHT = 42;
+const STOCK_WEIGHT: Record<string, number> = {
+    VCB: 68, BID: 62, CTG: 60, TCB: 58, MBB: 56, VPB: 54, ACB: 52, STB: 50, HDB: 48,
+    SHB: 46, SSI: 56, VND: 48, VIX: 46, VCI: 44, HCM: 42, VDS: 38, ORS: 36, EVS: 35,
+    VHM: 66, VIC: 64, VRE: 52, NVL: 48, PDR: 46, DIG: 48, DXG: 46, KDH: 44, NLG: 42,
+    CEO: 42, TCH: 40, SCR: 37, LDG: 36, DLG: 35, HPG: 66, GVR: 54, DGC: 52, HSG: 46,
+    NKG: 44, DPM: 42, DCM: 42, BFC: 38, AAA: 36, PLC: 35, FPT: 68, VTP: 48, CMG: 44,
+    ELC: 38, SAM: 36, ITD: 35, VNM: 66, MWG: 64, MSN: 60, SAB: 52, PNJ: 50, KDC: 42,
+    HAG: 44, QNS: 40, BHN: 37, TLG: 35, GEX: 54, GMD: 50, VCG: 48, HHV: 44, CII: 44,
+    PC1: 42, HAH: 40, VSC: 38,
 };
+const NO_DATA_COLOR = "#64748b";
 
-function getStockColor(change: number) {
+function getStockColor(change: number | null) {
+    if (change === null) return NO_DATA_COLOR;
     if (change >= 6.8) return "#a855f7"; // Tím trần
     if (change >= 2.0) return "#10b981"; // Xanh lá đậm (Tăng mạnh)
     if (change > 0.0) return "#34d399"; // Xanh lá sáng (Tăng nhẹ)
@@ -102,35 +37,28 @@ function getStockColor(change: number) {
     return "#eab308"; // Vàng tham chiếu
 }
 
-function buildInitialData() {
-    return SECTORS.map((sector) => {
-        const children = sector.stocks.map((symbol) => {
-            const info = DEFAULT_STOCK_MAP[symbol] || {
-                weight: 42,
-                change: 0,
-            };
-            const change = info.change;
-            const color = getStockColor(change);
-            const sign = change > 0 ? "+" : "";
-
-            return {
-                symbol,
-                name: `${symbol}\n${sign}${change.toFixed(2)}%`,
-                value: info.weight,
-                change,
-                itemStyle: { color },
-            };
-        });
-
-        return {
-            name: sector.name,
-            children,
-        };
-    });
+function formatChange(change: number | null) {
+    return change === null ? "—" : `${change > 0 ? "+" : ""}${change.toFixed(2)}%`;
 }
 
-const CACHE_KEY = "finsight_market_heatmap_v13";
-const CACHE_TIME_KEY = "finsight_market_heatmap_time_v13";
+function buildHeatmapData(liveMap: Record<string, number>) {
+    return SECTORS.map((sector) => ({
+        name: sector.name,
+        children: sector.stocks.map((symbol) => {
+            const change = liveMap[symbol] ?? null;
+            return {
+                symbol,
+                name: `${symbol}\n${formatChange(change)}`,
+                value: STOCK_WEIGHT[symbol] ?? DEFAULT_WEIGHT,
+                change,
+                itemStyle: { color: getStockColor(change) },
+            };
+        }),
+    }));
+}
+
+const CACHE_KEY = "finsight_market_heatmap_v14";
+const CACHE_TIME_KEY = "finsight_market_heatmap_time_v14";
 const CACHE_TTL_MS = 60 * 1000; // 60 seconds
 
 export default function MarketHeatmap() {
@@ -148,7 +76,7 @@ export default function MarketHeatmap() {
                 // Ignore
             }
         }
-        return buildInitialData();
+        return buildHeatmapData({});
     });
 
     const [isSyncing, setIsSyncing] = useState<boolean>(false);
@@ -168,35 +96,7 @@ export default function MarketHeatmap() {
 
     // Cập nhật từng ô cổ phiếu trực tiếp tại chỗ (In-place Hot Swapping)
     const patchStocksWithMap = useCallback((liveMap: Record<string, number>) => {
-        setData((prevData) =>
-            SECTORS.map((sector) => {
-                const children = sector.stocks.map((symbol) => {
-                    const defaultInfo = DEFAULT_STOCK_MAP[symbol] || {
-                        weight: 42,
-                        change: 0,
-                    };
-                    const change =
-                        liveMap[symbol] !== undefined
-                            ? liveMap[symbol]
-                            : defaultInfo.change;
-                    const color = getStockColor(change);
-                    const sign = change > 0 ? "+" : "";
-
-                    return {
-                        symbol,
-                        name: `${symbol}\n${sign}${change.toFixed(2)}%`,
-                        value: defaultInfo.weight,
-                        change,
-                        itemStyle: { color },
-                    };
-                });
-
-                return {
-                    name: sector.name,
-                    children,
-                };
-            }),
-        );
+        setData(buildHeatmapData(liveMap));
     }, []);
 
     // 2. Tầng 2: Chạy ngầm cuốn chiếu từng mã một - Thay thế trực tiếp không che màn hình
@@ -248,7 +148,7 @@ export default function MarketHeatmap() {
                     (sym) => liveMap[sym] === undefined,
                 );
                 const toFetch =
-                    remaining.length > 0 ? remaining : allSymbols.slice(0, 24);
+                    remaining;
 
                 for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
                     const batch = toFetch.slice(i, i + BATCH_SIZE);
@@ -296,29 +196,7 @@ export default function MarketHeatmap() {
 
                 // 3. Tầng 3: Ghi nhớ vào cache để lần sau mở lên lập tức
                 if (typeof window !== "undefined") {
-                    const finalData = SECTORS.map((sector) => ({
-                        name: sector.name,
-                        children: sector.stocks.map((symbol) => {
-                            const defaultInfo = DEFAULT_STOCK_MAP[symbol] || {
-                                weight: 42,
-                                change: 0,
-                            };
-                            const change =
-                                liveMap[symbol] !== undefined
-                                    ? liveMap[symbol]
-                                    : defaultInfo.change;
-                            const color = getStockColor(change);
-                            const sign = change > 0 ? "+" : "";
-
-                            return {
-                                symbol,
-                                name: `${symbol}\n${sign}${change.toFixed(2)}%`,
-                                value: defaultInfo.weight,
-                                change,
-                                itemStyle: { color },
-                            };
-                        }),
-                    }));
+                    const finalData = buildHeatmapData(liveMap);
                     sessionStorage.setItem(CACHE_KEY, JSON.stringify(finalData));
                     sessionStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
                 }
@@ -359,14 +237,13 @@ export default function MarketHeatmap() {
                     if (!sym) {
                         return "";
                     }
-                    const c = p.data?.change;
-                    const sign = (c ?? 0) > 0 ? "+" : "";
-                    const color = getStockColor(c ?? 0);
+                    const c: number | null = p.data?.change ?? null;
+                    const color = getStockColor(c);
                     return `
                         <div style="font-weight:bold; font-size:13px; margin-bottom:2px;">${sym}</div>
                         <div style="display:flex; align-items:center; gap:6px;">
                             <span>Biến động:</span>
-                            <span style="color:${color}; font-weight:bold;">${sign}${(c ?? 0).toFixed(2)}%</span>
+                            <span style="color:${color}; font-weight:bold;">${formatChange(c)}</span>
                         </div>
                         <div style="font-size:10px; opacity:0.75; margin-top:4px;">Click để xem biểu đồ & phân tích chi tiết</div>
                     `;
@@ -463,11 +340,8 @@ export default function MarketHeatmap() {
                                         params.data?.symbol ||
                                         (params.name || "").split("\n")[0];
                                     const c = params.data?.change;
-                                    if (c === undefined || c === null) {
-                                        return `{ticker|${sym}}`;
-                                    }
-                                    const sign = c > 0 ? "+" : "";
-                                    return `{ticker|${sym}}\n{change|${sign}${c.toFixed(2)}%}`;
+                                    if (c === undefined) return `{ticker|${sym}}`;
+                                    return `{ticker|${sym}}\n{change|${formatChange(c)}}`;
                                 },
                             },
                         },
@@ -500,7 +374,7 @@ export default function MarketHeatmap() {
                                 ) : (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                        Realtime
+                                        Giá phiên gần nhất
                                     </span>
                                 )}
                             </div>

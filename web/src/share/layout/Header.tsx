@@ -18,6 +18,9 @@ import {
     Info,
     Globe,
     LayoutDashboard,
+    Star,
+    Table2,
+    Briefcase,
 } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
 import SearchBox from "../components/SearchBox";
@@ -26,14 +29,21 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Role } from "../enum";
 import { AccountType } from "@/store/users/user.reducer";
 import UserAvatar from "@/share/components/UserAvatar";
+import NotificationBell from "../components/NotificationBell";
 import BrandLogo from "../components/BrandLogo";
 
 const NAV_ITEMS = [
     { label: "Giới thiệu FinSight", href: "/", icon: Globe, exact: true },
     { label: "Trang chủ", href: "/home", icon: Home, exact: false },
+    { label: "Bảng giá", href: "/bang-gia", icon: Table2, exact: false },
     { label: "Bản đồ nhiệt", href: "/dashboard", icon: LayoutDashboard, exact: false },
     { label: "Thị trường", href: "/ma-chung-khoan/vnindex", icon: TrendingUp, matchPrefix: "/ma-chung-khoan" },
     { label: "Cộng đồng", href: "/cong-dong", icon: Users, matchPrefix: "/cong-dong" },
+];
+
+const MEMBER_LINKS = [
+    { label: "Danh sách theo dõi", href: "/theo-doi", icon: Star },
+    { label: "Danh mục đầu tư", href: "/danh-muc", icon: Briefcase },
 ];
 
 export default function Header() {
@@ -98,6 +108,8 @@ export default function Header() {
                     </div>
 
                     <ThemeToggle />
+
+                    {user && <NotificationBell key={user.id} />}
 
                     {user ? (
                         <DropdownMenu.Root>
@@ -167,6 +179,17 @@ export default function Header() {
                                             </Link>
                                         ) : null}
                                     </DropdownMenu.Item>
+
+                                    {MEMBER_LINKS.map(({ href, label, icon: Icon }) => (
+                                        <DropdownMenu.Item key={href} asChild>
+                                            <Link
+                                                href={href}
+                                                className="flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                            >
+                                                <Icon size={15} /> {label}
+                                            </Link>
+                                        </DropdownMenu.Item>
+                                    ))}
 
                                     <DropdownMenu.Item asChild>
                                         <Link

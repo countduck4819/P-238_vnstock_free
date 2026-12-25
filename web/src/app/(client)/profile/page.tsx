@@ -8,6 +8,7 @@ import { AtSign, BadgeCheck, ChevronRight, Mail, MapPin, Settings, UserRound, Us
 import { useAuth } from "@/auth/AuthProvider";
 import { Role } from "@/share/enum";
 import { AccountType, Gender } from "@/store/users/user.reducer";
+import EditProfileDialog from "../components/EditProfileDialog";
 import AccountPageShell from "../components/AccountPageShell";
 
 const GENDER_LABELS: Partial<Record<Gender, string>> = {
@@ -55,7 +56,7 @@ export default function ProfilePage() {
                             <h2 className="font-bold text-slate-900 dark:text-white">Thông tin tài khoản</h2>
                             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Thông tin đang được lưu trên hệ thống.</p>
                         </div>
-                        <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-600 dark:text-indigo-300"><UserRound size={19} /></div>
+                        <EditProfileDialog user={user} />
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2">

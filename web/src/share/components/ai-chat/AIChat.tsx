@@ -200,13 +200,17 @@ export default function AIChat() {
     // Send message logic
     const sendMessage = async () => {
         if (!question.trim() && !attachedFile) return;
+        if (!user) {
+            router.push("/login");
+            return;
+        }
 
         const currentText =
             question.trim() ||
             (attachedFile ? `Phân tích Báo cáo Tài chính: ${attachedFile.name}` : "");
 
         dispatch(pushUserMessage(currentText));
-        dispatch(askAIQuery({ userId: user?.id, question: currentText }));
+        dispatch(askAIQuery({ question: currentText }));
 
         setQuestion("");
         setAttachedFile(null);

@@ -8,17 +8,32 @@ export function getCookie(name: string): string | null {
     const match = document.cookie
         ?.split("; ")
         ?.find((row) => row.startsWith(name + "="));
-    return match ? decodeURIComponent(match.split("=")[1]) : null;
+    return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
 }
 
-function setCookie(name: string, value: string, maxAgeSeconds = 60 * 15) {
-    document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(
-        value
-    )}; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax; Secure`;
+/** Refresh token là cookie httpOnly; JS chỉ thấy cờ báo còn phiên để làm mới. */
+export const hasSession = () => getCookie("hasSession") === "1";
+
+export function clearClientSession() {
+    for (const name of ["accessToken", "hasSession"]) {
+        document.cookie = `${name}=; Path=/; Max-Age=0`;
+    }
 }
 
-function removeCookie(name: string) {
-    document.cookie = `${encodeURIComponent(name)}=; Path=/; Max-Age=0`;
+let refreshing: Promise<string | null> | null = null;
+
+/**
+ * Lấy access token mới. Nhiều request cùng nhận 401 dùng chung một lần làm mới.
+ * Trả null khi phiên đã hết hạn; ném lỗi khi không kết nối được máy chủ.
+ */
+export function refreshAccessToken(): Promise<string | null> {
+    refreshing ??= axios
+        .post(`${API_BASE}/auth/refresh-token`, {}, { withCredentials: true })
+        .then((res) => (res.data?.data?.tokens?.accessToken as string) ?? null)
+        .finally(() => {
+            refreshing = null;
+        });
+    return refreshing;
 }
 
 export const api = axios.create({
@@ -46,6 +61,9 @@ api.interceptors.response.use(
         return response;
     },
     async (error) => {
+        // Request bị chủ động hủy (chuyển trang) không phải lỗi mạng.
+        if (axios.isCancel(error)) return Promise.reject(error);
+
         const originalRequest = error.config || {};
         const res = error.response;
         const status = res?.status ?? 0;
@@ -63,42 +81,16 @@ api.interceptors.response.use(
             return Promise.reject(msg);
         }
 
-        if (status === 400) {
-            toast.error(msg);
-            return Promise.reject(msg);
-        }
-
-        if (
-            status === 401 &&
-            !originalRequest._retry &&
-            getCookie("refreshToken")
-        ) {
+        if (status === 401 && !originalRequest._retry && hasSession()) {
             originalRequest._retry = true;
-            try {
-                const refreshToken = getCookie("refreshToken");
-                const r = await api.post("/auth/refresh-token", {
-                    refreshToken,
-                });
-                const newAccessToken =
-                    r.data?.data?.tokens?.accessToken ||
-                    r.data?.tokens?.accessToken;
-                if (newAccessToken) {
-                    setCookie("accessToken", newAccessToken);
-                    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-                    return api(originalRequest);
-                }
-                throw new Error("Không nhận được accessToken mới");
-            } catch (err) {
-                toast.error(
-                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!"
-                );
-                removeCookie("accessToken");
-                removeCookie("refreshToken");
-                if (typeof window !== "undefined") {
-                    setTimeout(() => (window.location.href = "/login"), 1000);
-                }
-                return Promise.reject(err);
+            const accessToken = await refreshAccessToken().catch(() => undefined);
+            if (accessToken) return api(originalRequest);
+            if (accessToken === null) {
+                toast.error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!");
+                clearClientSession();
+                setTimeout(() => (window.location.href = "/login"), 1000);
             }
+            return Promise.reject(msg);
         }
 
         toast.error(msg);

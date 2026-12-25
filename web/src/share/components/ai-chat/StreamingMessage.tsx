@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useMemo } from "react";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { cn } from "@/lib/utils";
 
 interface HtmlToken {
@@ -114,7 +115,8 @@ export default function StreamingMessage({
     onStreamComplete,
     className,
 }: StreamingMessageProps) {
-    const tokens = useMemo(() => tokenizeHtml(content), [content]);
+    const safeContent = useMemo(() => sanitizeHtml(content), [content]);
+    const tokens = useMemo(() => tokenizeHtml(safeContent), [safeContent]);
     const totalLength = useMemo(() => getTotalTextLength(tokens), [tokens]);
 
     const [visibleChars, setVisibleChars] = useState<number>(() =>
@@ -172,10 +174,10 @@ export default function StreamingMessage({
 
     const displayedHtml = useMemo(() => {
         if (!isStreaming || visibleChars >= totalLength) {
-            return content;
+            return safeContent;
         }
         return buildPartialHtml(tokens, visibleChars);
-    }, [content, tokens, isStreaming, visibleChars, totalLength]);
+    }, [safeContent, tokens, isStreaming, visibleChars, totalLength]);
 
     const handleSkip = () => {
         if (isStreaming) {

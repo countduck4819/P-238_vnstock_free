@@ -39,6 +39,15 @@ function formatDate(dateStr?: string) {
     return `${day}/${month} ${hours}:${minutes}`;
 }
 
+/** Trích 150 ký tự đầu dạng chữ thuần từ nội dung HTML của bài báo. */
+function htmlToExcerpt(html?: string): string {
+    if (!html || typeof window === "undefined") return "";
+    const text =
+        new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+    const plain = text.replace(/\s+/g, " ").trim();
+    return plain.length > 150 ? `${plain.slice(0, 150)}...` : plain;
+}
+
 export default function NewsListJson() {
     const router = useRouter();
 
@@ -540,16 +549,7 @@ export default function NewsListJson() {
 
                             <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 mt-1.5 leading-relaxed">
                                 {item.news_short_content || (
-                                    <span
-                                        dangerouslySetInnerHTML={{
-                                            __html: item.news_full_content
-                                                ? item.news_full_content.slice(
-                                                      0,
-                                                      150,
-                                                  ) + "..."
-                                                : "",
-                                        }}
-                                    />
+                                    htmlToExcerpt(item.news_full_content)
                                 )}
                             </p>
 

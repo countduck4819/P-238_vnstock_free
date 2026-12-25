@@ -1,5 +1,3 @@
-export const SECRET_KEY = process.env.JWT_SECRET || "123456789";
-
 export const SECTORS = [
     {
         name: "Tài chính",

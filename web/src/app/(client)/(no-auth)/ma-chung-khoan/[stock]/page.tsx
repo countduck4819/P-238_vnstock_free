@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { fetchStockCandleData, fetchStocks } from "@/store/stock-symbols/stock-symbols.api";
 import TradingViewWidget from "@/share/components/TradingViewWidget";
 import StockInfoCard from "@/share/components/StockInfoCard";
-import { Clock, Star } from "lucide-react";
+import { BellPlus, Clock } from "lucide-react";
+import { useAuth } from "@/auth/AuthProvider";
+import { formatDate } from "@/share/components/market/format";
+import PriceAlertDialog from "@/share/components/market/PriceAlertDialog";
+import WatchButton from "@/share/components/market/WatchButton";
 import NewsListJson from "@/share/components/NewsListJson";
 import NotFound from "@/app/not-found";
 import StockDetailLoading from "./loading";
@@ -14,6 +18,8 @@ import { StockIndex } from "@/share/enum";
 
 export default function Page() {
     const { stock } = useParams();
+    const router = useRouter();
+    const { user } = useAuth();
     const dispatch = useAppDispatch();
     const { candleData, stocksFullList } = useAppSelector(
         (state) => state.stockSymbols,
@@ -113,16 +119,6 @@ export default function Page() {
     const isUp = percentNum > 0;
     const isDown = percentNum < 0;
 
-    // 🕒 Lấy giờ hiện tại (1 lần khi render)
-    const now = new Date();
-    const timeVN = new Intl.DateTimeFormat("vi-VN", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-    }).format(now);
-
     return (
         <div className="max-w-[90vw] mx-auto flex flex-col gap-6 py-6">
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm transition-colors">
@@ -136,23 +132,28 @@ export default function Page() {
                             <span>{companyDisplayName}</span>
                         </h1>
                         <div className="flex items-center text-sm text-slate-500 dark:text-slate-400 mt-1.5 gap-2">
-                            <span className="flex items-center gap-1 font-mono font-semibold text-slate-700 dark:text-slate-300">
-                                <Clock
-                                    size={14}
-                                    strokeWidth={2}
-                                    className="text-amber-500"
-                                />
-                                {symbol}:HSX
-                            </span>
-                            <span>•</span>
+                            <Clock size={14} strokeWidth={2} className="text-amber-500" />
                             <span className="text-xs text-slate-400">
-                                Cập nhật: {timeVN} (GMT+7)
+                                {latestCandle ? `Phiên ${formatDate(latestCandle.time)}` : "Chưa có dữ liệu giá"}
                             </span>
-                            <Star
-                                size={15}
-                                strokeWidth={1.6}
-                                className="ml-2 text-slate-400 hover:text-yellow-400 cursor-pointer transition-colors"
-                            />
+                            {!isKnownIndex && (
+                                <>
+                                    <WatchButton symbol={symbol} />
+                                    <PriceAlertDialog symbol={symbol}>
+                                        <button
+                                            type="button"
+                                            onClick={(event) => {
+                                                if (user) return;
+                                                event.preventDefault();
+                                                router.push("/login");
+                                            }}
+                                            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                                        >
+                                            <BellPlus size={14} /> Cảnh báo giá
+                                        </button>
+                                    </PriceAlertDialog>
+                                </>
+                            )}
                         </div>
                     </div>
 
