@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from core import vnstock_client
+from core.atomic_json import write_json_atomic
 from core.paths import data_path
-
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -27,6 +27,11 @@ RETRY_AFTER_SECONDS = float(
 )
 CACHE_DIR = data_path("stocks")
 
+# Mỗi lần cập nhật lấy lại vài phiên đã có để phát hiện giá quá khứ bị nguồn
+# điều chỉnh (chia tách, cổ tức). Không tốn thêm request.
+OVERLAP_DAYS = 14
+ADJUSTMENT_TOLERANCE = 0.005
+
 _last_call = 0.0
 _api_lock = threading.Lock()
 _last_attempt: dict[str, float] = {}
@@ -35,18 +40,9 @@ _last_attempt_lock = threading.Lock()
 
 def save_json(filename: str, data: list[dict]) -> None:
     """Lưu cache OHLCV vào data/stocks."""
-    os.makedirs(CACHE_DIR, exist_ok=True)
-
     path = os.path.join(CACHE_DIR, filename)
 
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(
-            data,
-            f,
-            ensure_ascii=False,
-            indent=2,
-            allow_nan=False,
-        )
+    write_json_atomic(path, data, indent=2, allow_nan=False)
 
     print(f"💾 Saved {filename} → {path}")
 
@@ -59,7 +55,7 @@ def load_json(filename: str):
         return None
 
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
 
         if not isinstance(data, list):
@@ -262,6 +258,36 @@ def merge_data(
     )
 
 
+def history_was_adjusted(
+    cached_data: list[dict],
+    new_data: list[dict],
+) -> bool:
+    """
+    True khi giá đóng cửa của cùng một ngày đã đổi so với cache.
+
+    vnstock trả giá đã điều chỉnh. Sau ngày giao dịch không hưởng quyền, toàn bộ
+    giá cũ thay đổi; nếu chỉ nối thêm phiên mới thì biểu đồ có bước nhảy giả và
+    mọi chỉ báo, % thay đổi đều sai.
+    """
+    # Bỏ qua phiên cuối cache: có thể được lưu khi dữ liệu chưa chốt.
+    cached_closes = {
+        item["time"]: float(item["close"]) for item in cached_data[:-1]
+    }
+
+    for item in new_data:
+        cached_close = cached_closes.get(item.get("time"))
+
+        if not cached_close:
+            continue
+
+        drift = abs(float(item["close"]) - cached_close) / cached_close
+
+        if drift > ADJUSTMENT_TOLERANCE:
+            return True
+
+    return False
+
+
 def filter_requested_range(
     data: list[dict],
     start: str,
@@ -364,7 +390,7 @@ def fetch_stock(
     #
     # 4. CACHE THIẾU PHIÊN
     #
-    # Fetch từ ngày sau ngày cuối cache.
+    # Fetch gối lên vài phiên cuối cache để đối chiếu giá điều chỉnh.
     #
     last_date = datetime.strptime(
         last_cached_date,
@@ -372,7 +398,7 @@ def fetch_stock(
     ).date()
 
     update_start = (
-        last_date + timedelta(days=1)
+        last_date - timedelta(days=OVERLAP_DAYS)
     ).strftime("%Y-%m-%d")
 
     with _last_attempt_lock:
@@ -402,7 +428,7 @@ def fetch_stock(
         target_trading_day,
     )
 
-    if not new_data:
+    if not any(item["time"] > last_cached_date for item in new_data):
         print(
             f"⚠️ Không có dữ liệu mới cho {symbol} "
             "→ giữ cache hiện tại."
@@ -410,6 +436,34 @@ def fetch_stock(
 
         return filter_requested_range(
             cached_data,
+            start,
+            effective_end,
+        )
+
+    if history_was_adjusted(cached_data, new_data):
+        print(f"🔁 Giá {symbol} đã được điều chỉnh → tải lại toàn bộ lịch sử.")
+
+        full_history = _fetch_from_api(
+            symbol,
+            HISTORY_START,
+            target_trading_day,
+        )
+
+        if not full_history:
+            # Không trộn hai hệ giá khác nhau; giữ cache cũ và thử lại sau.
+            return filter_requested_range(
+                cached_data,
+                start,
+                effective_end,
+            )
+
+        save_json(
+            cache_file,
+            full_history,
+        )
+
+        return filter_requested_range(
+            full_history,
             start,
             effective_end,
         )

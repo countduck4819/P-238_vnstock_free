@@ -1,12 +1,25 @@
+import re
 import sys
 
-from flask import Flask, json
+from flask import Flask, json, jsonify, request
 from flask_cors import CORS
 from routes import blueprints
 from scheduler import start_scheduler
+from waitress import serve
 
 app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+SYMBOL_PATTERN = re.compile(r"[A-Za-z0-9]{2,12}")
+
+
+@app.before_request
+def reject_invalid_symbol():
+    """`symbol` được ghép vào tên file cache nên chỉ nhận chữ và số."""
+    symbol = (request.view_args or {}).get("symbol")
+    if symbol is not None and not SYMBOL_PATTERN.fullmatch(symbol.strip()):
+        return jsonify({"error": "Mã chứng khoán không hợp lệ"}), 400
+
 
 @app.route("/")
 def index():
@@ -45,13 +58,10 @@ for bp in blueprints:
     app.register_blueprint(bp)
 
 
-# Khởi động scheduler chạy nền (auto update mỗi 1 tiếng)
-start_scheduler()
-
 if __name__ == "__main__":
-    app.run(
-        host="0.0.0.0",
-        port=6060,
-        debug=False,
-        use_reloader=False,
-    )
+    # Khởi động scheduler chạy nền (auto update mỗi 1 tiếng)
+    start_scheduler()
+
+    # Waitress thay cho server phát triển của Flask. Phải là một tiến trình duy
+    # nhất vì giới hạn tần suất và cache vnstock nằm trong bộ nhớ.
+    serve(app, host="0.0.0.0", port=6060, threads=16)
