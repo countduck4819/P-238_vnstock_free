@@ -423,6 +423,21 @@ Compose; frontend dùng rewrite nội bộ tới `http://api:8000/api` và
 publish Flask ở `127.0.0.1:6060` để nginx phục vụ `/python_api/`.
 `ngrok.yml` chỉ cần khi bật service `ngrok`.
 
+## Cộng đồng
+
+Giao diện ở `/cong-dong`, API ở `/api/community` (`api/src/modules/Community`):
+
+- Thảo luận và Bài viết: gắn mã bằng `$FPT` hoặc `@FPT`, nhãn Tích cực/Tiêu cực, ảnh,
+  thích, lưu, chia sẻ, bình luận và trả lời. Bảng tin lọc theo mới nhất, nổi bật,
+  người đang theo, mã trong danh sách theo dõi và bài đã lưu.
+- Hội nhóm: nhóm mở hoặc nhóm kín do chủ nhóm duyệt thành viên. Bài trong nhóm không
+  xuất hiện ở bảng tin chung.
+- Khảo sát: khảo sát VN-Index được tạo tự động mỗi ngày, thành viên tạo thêm được.
+- Hồ sơ thành viên: theo dõi, nhắn tin, chặn. Danh sách đã chặn nằm ở `/settings`.
+- Báo cáo vi phạm được quản trị viên xử lý ở `/admin/reports`.
+
+Tải ảnh trong bài cần cấu hình Cloudinary của `api`.
+
 ## Machine Learning và advisory
 
 H120 là mô hình ngắn hạn: mỗi ngày worker đồng bộ snapshot OHLCV, dùng 480 phiên
