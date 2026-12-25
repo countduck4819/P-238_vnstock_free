@@ -42,6 +42,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => void }) {
     const [form, setForm] = useState({
         username: user.username,
         fullName: user.fullName ?? "",
+        bio: user.bio ?? "",
         address: user.address ?? "",
         gender: user.gender ?? "",
         avatar: user.avatar ?? "",
@@ -97,6 +98,16 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => void }) {
                     value={form.fullName}
                     onChange={(event) => update("fullName", event.target.value)}
                     className={fieldClass}
+                />
+            </label>
+            <label className="block space-y-1">
+                <span>Giới thiệu (hiện ở trang thành viên)</span>
+                <textarea
+                    rows={3}
+                    maxLength={300}
+                    value={form.bio}
+                    onChange={(event) => update("bio", event.target.value)}
+                    className={`${fieldClass} h-auto py-2`}
                 />
             </label>
             <label className="block space-y-1">

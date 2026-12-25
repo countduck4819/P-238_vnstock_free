@@ -5,10 +5,11 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
-import { Bell, ChevronRight, LockKeyhole, MoonStar, ShieldCheck, UserRound } from "lucide-react";
+import { Ban, Bell, ChevronRight, LockKeyhole, MoonStar, ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
 import { ChangePasswordForm, DeviceSessions } from "../components/SecuritySettings";
 import AccountPageShell from "../components/AccountPageShell";
+import BlockedMembers from "@/share/components/community/BlockedMembers";
 
 export default function SettingsPage() {
     const { user, loading } = useAuth();
@@ -57,6 +58,10 @@ export default function SettingsPage() {
 
                 <SettingsCard icon={ShieldCheck} title="Thiết bị đăng nhập" description="Đăng xuất thiết bị bạn không nhận ra">
                     <DeviceSessions />
+                </SettingsCard>
+
+                <SettingsCard icon={Ban} title="Thành viên đã chặn" description="Hai bên không thấy bài và không nhắn tin được cho nhau">
+                    <BlockedMembers />
                 </SettingsCard>
             </div>
         </AccountPageShell>

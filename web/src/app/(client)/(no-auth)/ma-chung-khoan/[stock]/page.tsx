@@ -8,6 +8,8 @@ import TradingViewWidget from "@/share/components/TradingViewWidget";
 import StockInfoCard from "@/share/components/StockInfoCard";
 import { BellPlus, Clock } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
+import PostComposer from "@/share/components/community/PostComposer";
+import PostFeed from "@/share/components/community/PostFeed";
 import { formatDate } from "@/share/components/market/format";
 import PriceAlertDialog from "@/share/components/market/PriceAlertDialog";
 import WatchButton from "@/share/components/market/WatchButton";
@@ -182,6 +184,16 @@ export default function Page() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
                     <TradingViewWidget symbol={symbol} />
+
+                    <section className="space-y-4">
+                        <h2 className="text-lg font-bold">Thảo luận về {symbol}</h2>
+                        <PostComposer key={symbol} symbol={symbol} />
+                        <PostFeed
+                            params={{ symbol }}
+                            autoLoad={false}
+                            emptyText={`Chưa có bài nào về ${symbol}. Hãy là người đầu tiên chia sẻ nhận định.`}
+                        />
+                    </section>
 
                     <div className="w-full">
                         <NewsListJson />

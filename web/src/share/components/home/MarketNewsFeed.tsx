@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Newspaper, RefreshCw } from "lucide-react";
 import { api } from "@/utils/axiosInstance";
-import { formatRelativeTime } from "@/app/(client)/(no-auth)/cong-dong/components/formatRelativeTime";
+import { formatRelativeTime } from "@/share/components/community/formatRelativeTime";
 
 interface NewsItem {
     id: number;

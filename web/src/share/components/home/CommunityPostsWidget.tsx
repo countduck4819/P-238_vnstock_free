@@ -2,51 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { ArrowRight, Loader2, MessageSquare, MessagesSquare, MoreHorizontal, Share2, ThumbsUp } from "lucide-react";
 import { api } from "@/utils/axiosInstance";
 import { useAuth } from "@/auth/AuthProvider";
 import UserAvatar from "@/share/components/UserAvatar";
 import type { CommunityPost } from "@/store/community/community.reducer";
-import { formatRelativeTime } from "@/app/(client)/(no-auth)/cong-dong/components/formatRelativeTime";
+import { formatRelativeTime } from "@/share/components/community/formatRelativeTime";
+import PostContent from "@/share/components/community/PostContent";
+import SentimentBadge from "@/share/components/community/SentimentBadge";
+import { postPath } from "@/share/components/community/types";
 
 const MAX_CHIPS = 3;
-const TOKEN_RE = /(https?:\/\/[^\s]+|\$[A-Z0-9]{3,8}\b)/g;
-
-/** Nội dung chữ thường, đường link và $MÃ tô xanh như FireAnt. */
-function renderContent(text: string) {
-    return text.split(TOKEN_RE).map((part, i) => {
-        if (/^https?:\/\//.test(part)) {
-            return (
-                <a
-                    key={i}
-                    href={part}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-blue-600 dark:text-blue-400 hover:underline"
-                >
-                    {part}
-                </a>
-            );
-        }
-        if (/^\$[A-Z0-9]{3,8}$/.test(part)) {
-            return (
-                <span key={i} className="text-blue-600 dark:text-blue-400">
-                    {part}
-                </span>
-            );
-        }
-        return <Fragment key={i}>{part}</Fragment>;
-    });
-}
-
-/** Mã được gắn của bài: mã chính trước, sau đó các $MÃ nhắc trong tiêu đề và nội dung. */
-function postSymbols(post: CommunityPost) {
-    const found = `${post.title ?? ""} ${post.content}`.match(/\$[A-Z0-9]{3,8}\b/g) ?? [];
-    return [...new Set([post.symbol, ...found.map((s) => s.slice(1))].filter(Boolean) as string[])];
-}
 
 /** Cột "Thảo luận - Góc nhìn cộng đồng", bố cục theo khối thảo luận của FireAnt. */
 export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) {
@@ -120,7 +88,7 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
     };
 
     const share = async (post: CommunityPost) => {
-        const url = `${window.location.origin}/cong-dong#${post.id}`;
+        const url = `${window.location.origin}${postPath(post.id)}`;
         try {
             if (navigator.share) {
                 await navigator.share({ title: post.title || post.authorName, url });
@@ -172,8 +140,8 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
             ) : (
                 <div className="divide-y divide-slate-200/80 dark:divide-slate-800">
                     {posts.map((post) => {
-                        const href = `/cong-dong#${post.id}`;
-                        const symbols = postSymbols(post);
+                        const href = postPath(post.id);
+                        const { symbols } = post;
                         return (
                             <article key={post.id} className="px-4 pt-4">
                                 <div className="flex items-center gap-3">
@@ -186,6 +154,7 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
                                             {formatRelativeTime(post.createdAt)}
                                         </p>
                                     </div>
+                                    <SentimentBadge stance={post.stance} />
                                     <Link
                                         href={href}
                                         aria-label="Mở bài viết"
@@ -199,8 +168,13 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
                                 <div
                                     role="link"
                                     tabIndex={0}
-                                    onClick={() => router.push(href)}
-                                    onKeyDown={(e) => e.key === "Enter" && router.push(href)}
+                                    onClick={(e) => {
+                                        // Liên kết trong nội dung tự mở trang của nó.
+                                        if (!(e.target as HTMLElement).closest("a")) router.push(href);
+                                    }}
+                                    onKeyDown={(e) =>
+                                        e.key === "Enter" && e.target === e.currentTarget && router.push(href)
+                                    }
                                     className="block mt-3 cursor-pointer"
                                 >
                                     {post.title && (
@@ -209,7 +183,7 @@ export default function CommunityPostsWidget({ limit = 5 }: { limit?: number }) 
                                         </p>
                                     )}
                                     <p className="text-sm leading-6 text-slate-700 dark:text-slate-300 whitespace-pre-line line-clamp-5 wrap-anywhere">
-                                        {renderContent(post.content)}
+                                        <PostContent text={post.content} symbols={symbols} />
                                     </p>
                                     {post.imageUrl && (
                                         // eslint-disable-next-line @next/next/no-img-element

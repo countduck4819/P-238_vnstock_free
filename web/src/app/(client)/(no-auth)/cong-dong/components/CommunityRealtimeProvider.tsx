@@ -14,11 +14,12 @@ import {
     commentReceived,
     commentRemoved,
     CommentItem,
-    CommunityPost,
+    PostCreatedEvent,
     postLikesChanged,
     postReceived,
     postRemoved,
 } from "@/store/community/community.reducer";
+import type { CommentRemoval } from "@/store/community/community.api";
 import {
     chatReset,
     ChatMessage,
@@ -64,17 +65,19 @@ export function CommunityRealtimeProvider({ children }: { children: React.ReactN
         socket.on("connect", () => setConnected(true));
         socket.on("disconnect", () => setConnected(false));
 
-        socket.on(ServerEvent.POST_CREATED, (post: CommunityPost) => dispatch(postReceived(post)));
+        socket.on(ServerEvent.POST_CREATED, (post: PostCreatedEvent) =>
+            dispatch(postReceived({ post, viewerId }))
+        );
         socket.on(ServerEvent.POST_DELETED, (payload: { postId: string }) =>
             dispatch(postRemoved(payload))
         );
         socket.on(ServerEvent.POST_LIKES, (payload: { postId: string; likesCount: number }) =>
             dispatch(postLikesChanged(payload))
         );
-        socket.on(ServerEvent.COMMENT_CREATED, (comment: CommentItem & { postId: string }) =>
+        socket.on(ServerEvent.COMMENT_CREATED, (comment: CommentItem & { commentsCount: number }) =>
             dispatch(commentReceived(comment))
         );
-        socket.on(ServerEvent.COMMENT_DELETED, (payload: { postId: string; commentId: string }) =>
+        socket.on(ServerEvent.COMMENT_DELETED, (payload: CommentRemoval) =>
             dispatch(commentRemoved(payload))
         );
 

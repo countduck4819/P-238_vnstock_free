@@ -10,6 +10,7 @@ import {
     TrendingUp,
     LineChart,
     PackageSearch,
+    Flag,
 } from "lucide-react";
 
 export interface SidebarMenuItem {
@@ -63,11 +64,11 @@ export const sidebarMenu: SidebarMenuItem[] = [
         icon: PackageSearch,
         href: "/admin/premium-orders",
     },
-    // {
-    //     title: "Reports",
-    //     icon: FileText,
-    //     href: "/admin/reports",
-    // },
+    {
+        title: "Báo cáo vi phạm",
+        icon: Flag,
+        href: "/admin/reports",
+    },
     // {
     //     title: "Settings",
     //     icon: Settings,

@@ -24,6 +24,7 @@ export interface User {
     gender?: Gender;
     accountType?: AccountType;
     avatar?: string;
+    bio?: string;
     /** false khi tài khoản tạo bằng Google và chưa đặt mật khẩu. */
     hasPassword?: boolean;
 }

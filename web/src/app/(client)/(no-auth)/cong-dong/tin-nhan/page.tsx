@@ -15,7 +15,7 @@ import {
 } from "@/store/community-chat/community-chat.api";
 import { ChatMember, ChatMessage, Conversation } from "@/store/community-chat/community-chat.reducer";
 import { useCommunityRealtime } from "../components/CommunityRealtimeProvider";
-import { formatRelativeTime } from "../components/formatRelativeTime";
+import { formatRelativeTime } from "@/share/components/community/formatRelativeTime";
 
 const TYPING_IDLE_MS = 2500;
 const QUICK_GREETINGS = ["Chào bạn 👋", "Bạn đang theo dõi mã nào?", "Cho mình hỏi về nhận định của bạn"];
