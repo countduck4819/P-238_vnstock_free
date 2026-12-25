@@ -20,6 +20,7 @@ import {
 import { ok } from 'src/shared/common/response';
 import { filterObjectColumnPublic } from 'src/shared/common/util';
 import { BaseServices } from '../Base/base.services';
+import { RealtimeService } from '../Realtime/realtime.service';
 import { UserSessionEntity } from './user-session.entities';
 import { UsersEntities } from './users.entities';
 
@@ -46,6 +47,7 @@ export class UsersService
     repository: Repository<UsersEntities>,
     @Inject(UserSessionsRepository)
     private readonly sessionRepository: Repository<UserSessionEntity>,
+    private readonly realtime: RealtimeService,
   ) {
     super(repository);
   }
@@ -123,6 +125,7 @@ export class UsersService
       { userId, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
+    this.realtime.disconnectUser(userId);
   }
 
   private async assertEmailAvailable(

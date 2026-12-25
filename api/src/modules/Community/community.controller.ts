@@ -185,6 +185,7 @@ export class CommunityController {
     return this.messagesService.getMessages(user.id, conversationId, query);
   }
 
+  @UseGuards(ThrottlerGuard)
   @Post('/conversations/:id/messages')
   sendMessage(
     @Param('id', ParseIntPipe) conversationId: number,

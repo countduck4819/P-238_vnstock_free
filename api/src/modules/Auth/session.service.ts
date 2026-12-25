@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'crypto';
 import { IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { UsersRepository, UserSessionsRepository } from 'src/shared';
 import { AuthUser } from 'src/shared/decorator/current-user.decorator';
+import { RealtimeService } from '../Realtime/realtime.service';
 import { UserSessionEntity } from '../Users/user-session.entities';
 import { UsersEntities } from '../Users/users.entities';
 
@@ -42,6 +43,7 @@ export class SessionService {
     @Inject(UsersRepository)
     private readonly usersRepo: Repository<UsersEntities>,
     private readonly jwtService: JwtService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async create(userId: number, meta: ClientMeta = {}): Promise<IssuedTokens> {
@@ -109,28 +111,29 @@ export class SessionService {
     payload: Partial<AccessTokenPayload>,
   ): Promise<AuthUser | null> {
     if (!Number.isInteger(payload?.sid)) return null;
-    const session = await this.sessionRepo.findOne({
-      where: {
-        id: payload.sid,
-        ...(payload.sub === undefined ? {} : { userId: payload.sub }),
-        revokedAt: IsNull(),
-        expiresAt: MoreThan(new Date()),
-      },
-      select: { id: true, userId: true },
-    });
-    if (!session) return null;
-
-    const user = await this.usersRepo.findOne({
-      where: { id: session.userId, active: true },
-      select: { id: true, email: true, role: true, accountType: true },
-    });
+    // Chạy ở mọi request đã đăng nhập nên gộp phiên và tài khoản vào một truy vấn.
+    const qb = this.usersRepo
+      .createQueryBuilder('user')
+      .innerJoin(
+        UserSessionEntity,
+        'session',
+        `session.userId = user.id AND session.id = :sessionId
+         AND session.revokedAt IS NULL AND session.expiresAt > :now`,
+        { sessionId: payload.sid, now: new Date() },
+      )
+      .select(['user.id', 'user.email', 'user.role', 'user.accountType'])
+      .where('user.active = true');
+    if (payload.sub !== undefined) {
+      qb.andWhere('user.id = :userId', { userId: payload.sub });
+    }
+    const user = await qb.getOne();
     if (!user) return null;
     return {
       id: user.id,
       email: user.email,
       role: user.role!,
       accountType: user.accountType!,
-      sessionId: session.id,
+      sessionId: payload.sid!,
     };
   }
 
@@ -155,7 +158,7 @@ export class SessionService {
   async revokeByRefreshToken(refreshToken: string) {
     const match = /^(\d{1,10})\.([\w-]{43})$/.exec(refreshToken);
     if (!match || Number(match[1]) > 2_147_483_647) return;
-    await this.sessionRepo.update(
+    const result = await this.sessionRepo.update(
       {
         id: Number(match[1]),
         tokenHash: sha256(match[2]),
@@ -163,6 +166,7 @@ export class SessionService {
       },
       { revokedAt: new Date() },
     );
+    if (result.affected) this.realtime.disconnectSession(Number(match[1]));
   }
 
   async revoke(userId: number, sessionId: number): Promise<boolean> {
@@ -170,6 +174,8 @@ export class SessionService {
       { id: sessionId, userId, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
+    // Socket đang mở không tự kiểm tra lại phiên nên phải ngắt ngay.
+    this.realtime.disconnectSession(sessionId);
     return Boolean(result.affected);
   }
 
@@ -182,6 +188,7 @@ export class SessionService {
       },
       { revokedAt: new Date() },
     );
+    this.realtime.disconnectUser(userId, exceptSessionId);
   }
 
   private signAccessToken(userId: number, sessionId: number) {

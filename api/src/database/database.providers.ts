@@ -18,6 +18,7 @@ import {
   CommunityBlockEntity,
   CommunityGroupEntity,
   CommunityGroupMemberEntity,
+  CommunityGroupMessageEntity,
   CommunityPollEntity,
   CommunityPollVoteEntity,
   CommunityReportEntity,
@@ -61,6 +62,7 @@ export const databaseProviders = [
           CommunityBlockEntity,
           CommunityGroupEntity,
           CommunityGroupMemberEntity,
+          CommunityGroupMessageEntity,
           CommunityPollEntity,
           CommunityPollVoteEntity,
           CommunityReportEntity,
@@ -70,6 +72,11 @@ export const databaseProviders = [
           NotificationEntity,
           PortfolioTransactionEntity,
         ],
+        extra: {
+          max: Number(process.env.PG_POOL_MAX ?? 20),
+          // Quá tải thì báo lỗi sớm thay vì để request xếp hàng vô hạn.
+          connectionTimeoutMillis: 10_000,
+        },
         synchronize: process.env.DB_SYNCHRONIZE !== 'false',
         // Log đầy đủ sẽ ghi cả tham số (hash mật khẩu, token, tin nhắn).
         logging: process.env.DB_LOGGING === 'true' ? true : ['error', 'warn'],

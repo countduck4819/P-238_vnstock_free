@@ -22,19 +22,24 @@ import {
   UsersRepository,
 } from 'src/shared';
 import { ok } from 'src/shared/common/response';
+import { ShortCache } from 'src/shared/common/short-cache';
 import { AuthUser } from 'src/shared/decorator/current-user.decorator';
 import { MarketService } from '../Market/market.service';
 import { INDEX_SYMBOLS } from '../Market/market.types';
 import { NotificationsService } from '../Notifications/notifications.service';
 import { StockEntity } from '../Stocks/stocks.entities';
 import { UsersEntities } from '../Users/users.entities';
-import { CommunityAccessService, isAdmin } from './community-access.service';
+import {
+  CommunityAccessService,
+  GroupRank,
+  isAdmin,
+} from './community-access.service';
 import {
   CommunityMember,
   MEMBER_COLUMNS,
   toCommunityMember,
 } from './community-member';
-import { CommunityRealtimeService } from './community-realtime.service';
+import { RealtimeService } from '../Realtime/realtime.service';
 import {
   CreateCommunityCommentDto,
   CreateCommunityPostDto,
@@ -51,11 +56,20 @@ import {
   CommunityPostEntity,
   CommunitySaveEntity,
 } from './community.entities';
-import { ServerEvent } from './community.events';
+import { ServerEvent } from '../Realtime/realtime.events';
 import { extractSymbols } from './post-tokens';
 
 const POPULAR_WINDOW_DAYS = 7;
 const TRENDING_LIMIT = 8;
+/** Bài nổi bật xếp hạng lại mỗi 30 giây và chỉ lấy từng này bài. */
+const POPULAR_LIMIT = 500;
+
+interface TrendingRow {
+  symbol: string;
+  posts: number;
+  positive: number;
+  negative: number;
+}
 
 /** Người viết hiện tại (tên, ảnh mới nhất); bài cũ không có userId giữ tên đã lưu. */
 type Authors = Map<number, CommunityMember>;
@@ -76,6 +90,10 @@ const authorOf = (
 @Injectable()
 export class CommunityService implements OnModuleInit {
   private readonly logger = new Logger(CommunityService.name);
+  /** Khách xem cùng một nội dung nên dùng chung kết quả trong vài giây. */
+  private readonly guestPosts = new ShortCache<unknown>(2_000);
+  private readonly popularIds = new ShortCache<number[]>(30_000);
+  private readonly trending = new ShortCache<TrendingRow[]>(60_000);
 
   constructor(
     @Inject(CommunityPostRepository)
@@ -96,7 +114,7 @@ export class CommunityService implements OnModuleInit {
     private readonly market: MarketService,
     @Inject(NotificationsServiceToken)
     private readonly notifications: NotificationsService,
-    private readonly realtime: CommunityRealtimeService,
+    private readonly realtime: RealtimeService,
     private readonly access: CommunityAccessService,
   ) {}
 
@@ -107,22 +125,80 @@ export class CommunityService implements OnModuleInit {
         `UPDATE community_posts SET symbols = ARRAY[symbol]
          WHERE symbol IS NOT NULL AND symbols = '{}'`,
       );
+      await this.postRepo.query(
+        `CREATE INDEX IF NOT EXISTS idx_community_posts_symbols
+         ON community_posts USING gin (symbols)`,
+      );
     } catch (error) {
       this.logger.error(
-        `Bổ sung mã cho bài cũ lỗi: ${(error as Error).message}`,
+        `Chuẩn bị bảng bài đăng lỗi: ${(error as Error).message}`,
+      );
+    }
+    try {
+      await this.postRepo.query('CREATE EXTENSION IF NOT EXISTS pg_trgm');
+      await this.postRepo.query(
+        `CREATE INDEX IF NOT EXISTS idx_community_posts_search
+         ON community_posts USING gin
+         ((LOWER(COALESCE(title, '') || ' ' || content)) gin_trgm_ops)`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Tìm bài viết sẽ chậm khi có nhiều bài vì thiếu pg_trgm: ${(error as Error).message}`,
       );
     }
   }
 
   // ---- Bài đăng -----------------------------------------------------------
 
-  async getPosts(query: GetCommunityPostsQueryDto, viewer?: AuthUser) {
+  getPosts(query: GetCommunityPostsQueryDto, viewer?: AuthUser) {
+    return viewer
+      ? this.getMemberPosts(query, viewer)
+      : this.getSharedPosts(query);
+  }
+
+  private getSharedPosts(query: GetCommunityPostsQueryDto) {
+    return this.guestPosts.get(`feed:${JSON.stringify(query)}`, () =>
+      this.loadPosts(query),
+    ) as ReturnType<CommunityService['loadPosts']>;
+  }
+
+  /**
+   * Bảng tin chung giống nhau với mọi người, chỉ khác "đã thích/đã lưu", nên
+   * dùng lại bản nhớ tạm. Bảng tin cá nhân, nhóm và người có chặn ai đó thì
+   * phải truy vấn riêng.
+   */
+  private async getMemberPosts(
+    query: GetCommunityPostsQueryDto,
+    viewer: AuthUser,
+  ) {
+    const isShared =
+      !query.groupId && ['latest', 'popular'].includes(query.feed ?? 'latest');
+    if (!isShared || (await this.access.blockedWith(viewer.id)).length > 0) {
+      return this.loadPosts(query, viewer);
+    }
+    const { data } = await this.getSharedPosts(query);
+    const ids = data.posts.map((post) => Number(post.id));
+    const [liked, saved] = await Promise.all([
+      this.viewerPostIds(this.likeRepo, ids, viewer),
+      this.viewerPostIds(this.saveRepo, ids, viewer),
+    ]);
+    return ok('Danh sách bài viết', {
+      posts: data.posts.map((post) => ({
+        ...post,
+        isLiked: liked.has(Number(post.id)),
+        isSaved: saved.has(Number(post.id)),
+      })),
+      hasMore: data.hasMore,
+    });
+  }
+
+  private async loadPosts(query: GetCommunityPostsQueryDto, viewer?: AuthUser) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const feed = query.feed ?? 'latest';
     const needsLogin = ['following', 'watchlist', 'saved'].includes(feed);
     if (needsLogin && !viewer) {
-      return ok('Danh sách bài viết', { posts: [], total: 0, page, limit });
+      return ok('Danh sách bài viết', { posts: [], hasMore: false });
     }
     if (query.groupId) {
       await this.access.assertCanReadGroup(query.groupId, viewer);
@@ -135,11 +211,11 @@ export class CommunityService implements OnModuleInit {
     } else if (feed !== 'saved') {
       qb.andWhere('post.groupId IS NULL');
     }
-    this.applyFeed(qb, feed, viewer);
+    await this.applyFeed(qb, feed, query.kind, viewer);
 
     if (query.kind) qb.andWhere('post.kind = :kind', { kind: query.kind });
     if (query.symbol) {
-      qb.andWhere(':symbol = ANY(post.symbols)', {
+      qb.andWhere('post.symbols @> ARRAY[:symbol]::varchar[]', {
         symbol: query.symbol.trim().toUpperCase(),
       });
     }
@@ -149,24 +225,31 @@ export class CommunityService implements OnModuleInit {
     const keyword = query.keyword?.trim().toLowerCase();
     if (keyword) {
       qb.andWhere(
-        '(LOWER(post.title) LIKE :kw OR LOWER(post.content) LIKE :kw)',
+        // Phải trùng biểu thức của idx_community_posts_search mới dùng được chỉ mục.
+        `LOWER(COALESCE(post.title, '') || ' ' || post.content) LIKE :kw`,
         { kw: `%${keyword.replace(/[\\%_]/g, '\\$&')}%` },
       );
     }
 
-    const [posts, total] = await qb
-      .skip((page - 1) * limit)
-      .take(limit)
-      .getManyAndCount();
+    if (feed === 'popular') qb.skip((page - 1) * limit);
+    else if (query.beforeId) {
+      qb.andWhere('post.id < :beforeId', { beforeId: query.beforeId });
+    }
+
+    // Lấy dư một bài để biết còn trang sau, thay cho COUNT(*) quét cả bảng.
+    const posts = await qb.take(limit + 1).getMany();
     return ok('Danh sách bài viết', {
-      posts: await this.toPostViews(posts, viewer),
-      total,
-      page,
-      limit,
+      posts: await this.toPostViews(posts.slice(0, limit), viewer),
+      hasMore: posts.length > limit,
     });
   }
 
-  async getPost(postId: number, viewer?: AuthUser) {
+  getPost(postId: number, viewer?: AuthUser) {
+    if (viewer) return this.loadPost(postId, viewer);
+    return this.guestPosts.get(`post:${postId}`, () => this.loadPost(postId));
+  }
+
+  private async loadPost(postId: number, viewer?: AuthUser) {
     const post = await this.findReadablePost(postId, viewer);
     const [view] = await this.toPostViews([post], viewer);
     return ok('Chi tiết bài viết', view);
@@ -202,14 +285,25 @@ export class CommunityService implements OnModuleInit {
       }),
     );
 
-    // Bài trong nhóm không phát ra kênh chung vì khách cũng nghe được kênh đó.
-    if (!saved.groupId) {
-      this.realtime.broadcast(ServerEvent.POST_CREATED, {
-        id: String(saved.id),
-        kind: saved.kind,
-        userId: saved.userId,
-        symbols: saved.symbols,
-      });
+    this.guestPosts.clear();
+    const event = {
+      id: String(saved.id),
+      kind: saved.kind,
+      userId: saved.userId,
+      groupId: saved.groupId ?? null,
+      symbols: saved.symbols,
+    };
+    const hiddenFrom = await this.access.blockedWith(authUser.id);
+    // Bài trong nhóm không phát ra bảng tin chung vì khách cũng nghe được.
+    if (saved.groupId) {
+      this.realtime.emitToGroup(
+        saved.groupId,
+        ServerEvent.POST_CREATED,
+        event,
+        hiddenFrom,
+      );
+    } else {
+      this.realtime.emitToFeed(ServerEvent.POST_CREATED, event, hiddenFrom);
     }
     const [view] = await this.toPostViews([saved], authUser);
     return ok('Đăng bài viết thành công', view);
@@ -238,24 +332,22 @@ export class CommunityService implements OnModuleInit {
       editedAt: new Date(),
       modifiedBy: authUser.id,
     });
+    this.guestPosts.clear();
     return this.getPost(postId, authUser);
   }
 
   async deletePost(postId: number, authUser: AuthUser) {
     const post = await this.findPost(postId);
-    // Chủ nhóm cũng được gỡ bài trong nhóm của mình.
-    const group = post.groupId
-      ? await this.access.findGroup(post.groupId).catch(() => null)
-      : null;
-    if (group?.ownerId !== authUser.id) {
+    if (!(await this.canModerateGroupPost(post, authUser))) {
       this.assertCanModify(post.userId, authUser, 'bài viết');
     }
     await this.postRepo.update(postId, { deletedBy: authUser.id });
     await this.postRepo.softDelete(postId);
+    this.guestPosts.clear();
+    const event = { postId: String(postId) };
+    this.emitToReaders(post, ServerEvent.POST_DELETED, event);
     if (!post.groupId) {
-      this.realtime.broadcast(ServerEvent.POST_DELETED, {
-        postId: String(postId),
-      });
+      this.realtime.emitToFeed(ServerEvent.POST_DELETED, event);
     }
     return ok('Đã xóa bài viết', null);
   }
@@ -269,12 +361,10 @@ export class CommunityService implements OnModuleInit {
     );
     const { likesCount } = await this.findPost(postId);
 
-    if (!post.groupId) {
-      this.realtime.broadcast(ServerEvent.POST_LIKES, {
-        postId: String(postId),
-        likesCount,
-      });
-    }
+    this.emitToReaders(post, ServerEvent.POST_LIKES, {
+      postId: String(postId),
+      likesCount,
+    });
     if (isLiked) {
       await this.notify(post.userId, authUser.id, {
         type: NotificationType.LIKE,
@@ -300,13 +390,11 @@ export class CommunityService implements OnModuleInit {
 
   /** Mã được nhắc nhiều nhất trong tuần, kèm tỷ lệ bài Tích cực/Tiêu cực. */
   async trendingSymbols() {
-    const rows: {
-      symbol: string;
-      posts: number;
-      positive: number;
-      negative: number;
-    }[] = await this.postRepo.query(
-      `SELECT s.symbol,
+    const rows = await this.trending.get(
+      'all',
+      () =>
+        this.postRepo.query(
+          `SELECT s.symbol,
               COUNT(*)::int AS posts,
               COUNT(*) FILTER (WHERE p.stance = 'BUY')::int AS positive,
               COUNT(*) FILTER (WHERE p.stance = 'SELL')::int AS negative
@@ -316,7 +404,8 @@ export class CommunityService implements OnModuleInit {
        GROUP BY s.symbol
        ORDER BY posts DESC, s.symbol
        LIMIT $2`,
-      [this.daysAgo(POPULAR_WINDOW_DAYS), TRENDING_LIMIT],
+          [this.daysAgo(POPULAR_WINDOW_DAYS), TRENDING_LIMIT],
+        ) as Promise<TrendingRow[]>,
     );
     const quotes = await this.market.getQuotesFor(rows.map((r) => r.symbol));
     return ok(
@@ -335,7 +424,14 @@ export class CommunityService implements OnModuleInit {
 
   // ---- Bình luận ----------------------------------------------------------
 
-  async getComments(postId: number, viewer?: AuthUser) {
+  getComments(postId: number, viewer?: AuthUser) {
+    if (viewer) return this.loadComments(postId, viewer);
+    return this.guestPosts.get(`comments:${postId}`, () =>
+      this.loadComments(postId),
+    );
+  }
+
+  private async loadComments(postId: number, viewer?: AuthUser) {
     await this.findReadablePost(postId, viewer);
     const qb = this.commentRepo
       .createQueryBuilder('comment')
@@ -398,9 +494,12 @@ export class CommunityService implements OnModuleInit {
       ...this.toCommentView(saved, new Map([[author.id, author]]), false),
       commentsCount,
     };
-    if (!post.groupId) {
-      this.realtime.broadcast(ServerEvent.COMMENT_CREATED, view);
-    }
+    this.emitToReaders(
+      post,
+      ServerEvent.COMMENT_CREATED,
+      view,
+      await this.access.blockedWith(authUser.id),
+    );
 
     if (replied) {
       await this.notify(replied.userId, authUser.id, {
@@ -441,7 +540,13 @@ export class CommunityService implements OnModuleInit {
 
   async deleteComment(commentId: number, authUser: AuthUser) {
     const comment = await this.findComment(commentId);
-    this.assertCanModify(comment.userId, authUser, 'bình luận');
+    const commentedPost = await this.postRepo.findOneBy({ id: comment.postId });
+    if (
+      !commentedPost ||
+      !(await this.canModerateGroupPost(commentedPost, authUser))
+    ) {
+      this.assertCanModify(comment.userId, authUser, 'bình luận');
+    }
 
     // Xóa bình luận gốc thì các câu trả lời bên dưới cũng không còn ngữ cảnh.
     const result = await this.commentRepo.softDelete([
@@ -468,9 +573,7 @@ export class CommunityService implements OnModuleInit {
       commentId: String(commentId),
       commentsCount: post?.commentsCount ?? 0,
     };
-    if (post && !post.groupId) {
-      this.realtime.broadcast(ServerEvent.COMMENT_DELETED, payload);
-    }
+    if (post) this.emitToReaders(post, ServerEvent.COMMENT_DELETED, payload);
     return ok('Đã xóa bình luận', payload);
   }
 
@@ -515,14 +618,61 @@ export class CommunityService implements OnModuleInit {
     qb.andWhere(`NOT EXISTS ${blocked}`, { viewerId: viewer.id });
   }
 
-  private applyFeed(
+  /** Gửi tới người đang mở bài; bài trong nhóm chỉ tới thành viên nhóm. */
+  private emitToReaders(
+    post: CommunityPostEntity,
+    event: string,
+    payload: unknown,
+    hiddenFrom?: number[],
+  ) {
+    if (post.groupId) {
+      this.realtime.emitToGroup(post.groupId, event, payload, hiddenFrom);
+    } else {
+      this.realtime.emitToPost(post.id, event, payload, hiddenFrom);
+    }
+  }
+
+  /** Chủ nhóm và quản trị nhóm được gỡ bài, bình luận trong nhóm mình. */
+  private async canModerateGroupPost(
+    post: CommunityPostEntity,
+    viewer: AuthUser,
+  ) {
+    if (!post.groupId) return false;
+    const group = await this.access.findGroup(post.groupId).catch(() => null);
+    return (
+      group !== null &&
+      (await this.access.viewerRank(group, viewer)) >= GroupRank.MODERATOR
+    );
+  }
+
+  private loadPopularIds(kind?: CommunityPostKind) {
+    return this.popularIds.get(kind ?? 'all', async () => {
+      const rows: { id: number }[] = await this.postRepo.query(
+        `SELECT id FROM community_posts
+         WHERE active AND "deletedAt" IS NULL AND "groupId" IS NULL
+           AND "createdAt" >= $1
+           ${kind ? 'AND kind = $3' : ''}
+         ORDER BY "likesCount" + 2 * "commentsCount" DESC, id DESC
+         LIMIT $2`,
+        [
+          this.daysAgo(POPULAR_WINDOW_DAYS),
+          POPULAR_LIMIT,
+          ...(kind ? [kind] : []),
+        ],
+      );
+      return rows.map((row) => row.id);
+    });
+  }
+
+  private async applyFeed(
     qb: SelectQueryBuilder<CommunityPostEntity>,
     feed: NonNullable<GetCommunityPostsQueryDto['feed']>,
+    kind?: CommunityPostKind,
     viewer?: AuthUser,
   ) {
     if (feed === 'popular') {
-      qb.andWhere('post.createdAt >= :since', {
-        since: this.daysAgo(POPULAR_WINDOW_DAYS),
+      qb.andWhere('post.id = ANY(:popularIds)', {
+        popularIds: await this.loadPopularIds(kind),
       })
         .addSelect('post.likesCount + 2 * post.commentsCount', 'popularity')
         .orderBy('popularity', 'DESC')

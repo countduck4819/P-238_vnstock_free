@@ -13,6 +13,7 @@ import {
   CommunityBlockEntity,
   CommunityGroupEntity,
   CommunityGroupMemberEntity,
+  CommunityGroupMessageEntity,
   CommunityPollEntity,
   CommunityPollVoteEntity,
   CommunityReportEntity,
@@ -20,7 +21,8 @@ import {
 import { CommunityController } from './community.controller';
 import { CommunityService } from './community.service';
 import { CommunityMessagesService } from './community-messages.service';
-import { CommunityRealtimeService } from './community-realtime.service';
+import { RealtimeModule } from '../Realtime/realtime.module';
+import { CommunityGroupChatService } from './community-group-chat.service';
 import { CommunityGateway } from './community.gateway';
 import { CommunityAccessService } from './community-access.service';
 import { CommunityGroupsService } from './community-groups.service';
@@ -46,6 +48,7 @@ import {
   CommunityBlockRepository,
   CommunityGroupRepository,
   CommunityGroupMemberRepository,
+  CommunityGroupMessageRepository,
   CommunityPollRepository,
   CommunityPollVoteRepository,
   CommunityReportRepository,
@@ -67,6 +70,7 @@ const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
     NotificationsModule,
     MarketModule,
     StocksModule,
+    RealtimeModule,
   ],
   controllers: [CommunityController, CommunitySocialController],
   providers: [
@@ -81,10 +85,11 @@ const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
     repository(CommunityBlockRepository, CommunityBlockEntity),
     repository(CommunityGroupRepository, CommunityGroupEntity),
     repository(CommunityGroupMemberRepository, CommunityGroupMemberEntity),
+    repository(CommunityGroupMessageRepository, CommunityGroupMessageEntity),
     repository(CommunityPollRepository, CommunityPollEntity),
     repository(CommunityPollVoteRepository, CommunityPollVoteEntity),
     repository(CommunityReportRepository, CommunityReportEntity),
-    CommunityRealtimeService,
+    CommunityGroupChatService,
     CommunityGateway,
     CommunityAccessService,
     CommunityMembersService,

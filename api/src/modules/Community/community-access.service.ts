@@ -10,6 +10,7 @@ import {
   CommunityGroupMemberRepository,
   CommunityGroupRepository,
   GroupMemberStatus,
+  GroupRole,
   UserRole,
 } from 'src/shared';
 import { AuthUser } from 'src/shared/decorator/current-user.decorator';
@@ -21,6 +22,14 @@ import {
 } from './community.entities';
 
 export const isAdmin = (viewer?: AuthUser) => viewer?.role === UserRole.ADMIN;
+
+/** Thứ bậc trong nhóm: chỉ tác động được lên người có bậc thấp hơn. */
+export enum GroupRank {
+  NONE,
+  MEMBER,
+  MODERATOR,
+  OWNER,
+}
 
 /** Quy tắc ai được xem gì: chặn giữa hai thành viên và nhóm kín. */
 @Injectable()
@@ -73,12 +82,58 @@ export class CommunityAccessService {
     return group;
   }
 
+  /** Đăng bài, bình luận hay nhắn tin trong nhóm. */
   async assertCanPostInGroup(groupId: number, userId: number) {
     const group = await this.findGroup(groupId);
-    if (!(await this.isGroupMember(groupId, userId))) {
-      throw new ForbiddenException('Bạn cần tham gia hội nhóm để đăng bài');
+    const member = await this.findMembership(groupId, userId);
+    if (member?.status !== GroupMemberStatus.MEMBER) {
+      throw new ForbiddenException('Bạn cần tham gia hội nhóm trước');
     }
-    return group;
+    if (member.mutedUntil && member.mutedUntil > new Date()) {
+      const until = member.mutedUntil.toLocaleString('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+      });
+      throw new ForbiddenException(
+        `Quản trị nhóm đã cấm bạn nhắn tin và đăng bài tới ${until}`,
+      );
+    }
+    return { group, member };
+  }
+
+  findMembership(groupId: number, userId: number) {
+    return this.memberRepo.findOneBy({ groupId, userId });
+  }
+
+  rankOf(
+    group: CommunityGroupEntity,
+    member?: Pick<
+      CommunityGroupMemberEntity,
+      'userId' | 'status' | 'role'
+    > | null,
+  ): GroupRank {
+    if (!member) return GroupRank.NONE;
+    if (member.userId === group.ownerId) return GroupRank.OWNER;
+    if (member.status !== GroupMemberStatus.MEMBER) return GroupRank.NONE;
+    return member.role === GroupRole.MODERATOR
+      ? GroupRank.MODERATOR
+      : GroupRank.MEMBER;
+  }
+
+  /** Quyền của người xem trong nhóm; quản trị viên hệ thống ngang chủ nhóm. */
+  async viewerRank(group: CommunityGroupEntity, viewer: AuthUser) {
+    if (isAdmin(viewer)) return GroupRank.OWNER;
+    return this.rankOf(group, await this.findMembership(group.id, viewer.id));
+  }
+
+  /** Người chặn hoặc bị chặn bởi thành viên này. */
+  async blockedWith(userId: number): Promise<number[]> {
+    const rows = await this.blockRepo.findBy([
+      { blockerId: userId },
+      { blockedId: userId },
+    ]);
+    return rows.map((row) =>
+      row.blockerId === userId ? row.blockedId : row.blockerId,
+    );
   }
 
   /** Bài bị chặn báo "không tồn tại" để không lộ việc bị chặn. */

@@ -83,4 +83,14 @@ export enum CommunityPostKind {
 export enum GroupMemberStatus {
   PENDING = 'PENDING',
   MEMBER = 'MEMBER',
+  /** Được mời, chưa nhận lời. */
+  INVITED = 'INVITED',
+  /** Bị cấm: không tham gia lại được. */
+  BANNED = 'BANNED',
+}
+
+/** Chủ nhóm nằm ở `ownerId`, không phải một vai trò trong bảng thành viên. */
+export enum GroupRole {
+  MEMBER = 'MEMBER',
+  MODERATOR = 'MODERATOR',
 }

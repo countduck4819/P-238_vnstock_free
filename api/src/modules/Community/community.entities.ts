@@ -1,8 +1,13 @@
 import { Column, Entity, Index } from 'typeorm';
-import { CommunityPostKind, GroupMemberStatus } from 'src/shared';
+import { CommunityPostKind, GroupMemberStatus, GroupRole } from 'src/shared';
 import { BaseEntities } from '../Base/base.entities';
 
 @Entity('community_posts')
+@Index(['createdAt'])
+@Index(['userId', 'id'])
+// Chỉ mục GIN mà TypeORM không khai báo được, tạo trong CommunityService.
+@Index('idx_community_posts_symbols', { synchronize: false })
+@Index('idx_community_posts_search', { synchronize: false })
 export class CommunityPostEntity extends BaseEntities {
   @Column({ type: 'int', nullable: true })
   @Index()
@@ -220,6 +225,23 @@ export class CommunityGroupEntity extends BaseEntities {
   /** Nhóm kín: chủ nhóm duyệt thành viên, người ngoài không đọc được bài. */
   @Column({ type: 'boolean', default: false })
   isPrivate: boolean;
+
+  /** Chỉ chủ nhóm và quản trị nhóm được nhắn trong phòng chat. */
+  @Column({ type: 'boolean', default: false })
+  onlyManagersChat: boolean;
+}
+
+@Entity('community_group_messages')
+@Index(['groupId', 'id'])
+export class CommunityGroupMessageEntity extends BaseEntities {
+  @Column({ type: 'int' })
+  groupId: number;
+
+  @Column({ type: 'int' })
+  senderId: number;
+
+  @Column({ type: 'text' })
+  content: string;
 }
 
 @Entity('community_group_members')
@@ -234,6 +256,20 @@ export class CommunityGroupMemberEntity extends BaseEntities {
 
   @Column({ type: 'enum', enum: GroupMemberStatus })
   status: GroupMemberStatus;
+
+  @Column({ type: 'enum', enum: GroupRole, default: GroupRole.MEMBER })
+  role: GroupRole;
+
+  /** Bị quản trị nhóm cấm nhắn tin và đăng bài tới thời điểm này. */
+  @Column({ type: 'timestamptz', nullable: true })
+  mutedUntil?: Date | null;
+
+  @Column({ type: 'int', default: 0 })
+  lastReadMessageId: number;
+
+  /** Thành viên tự tắt báo tin nhắn mới của nhóm. */
+  @Column({ type: 'boolean', default: false })
+  chatMuted: boolean;
 }
 
 @Entity('community_polls')

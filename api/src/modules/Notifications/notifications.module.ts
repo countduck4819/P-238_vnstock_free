@@ -6,12 +6,13 @@ import {
   NotificationsRepository,
   NotificationsServiceToken,
 } from 'src/shared';
+import { RealtimeModule } from '../Realtime/realtime.module';
 import { NotificationsController } from './notifications.controller';
 import { NotificationEntity } from './notifications.entities';
 import { NotificationsService } from './notifications.service';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, RealtimeModule],
   controllers: [NotificationsController],
   providers: [
     {

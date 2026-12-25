@@ -60,6 +60,9 @@ export const CommunityCommentLikeRepository = Symbol(
 export const CommunityFollowRepository = Symbol('CommunityFollowRepository');
 export const CommunityBlockRepository = Symbol('CommunityBlockRepository');
 export const CommunityGroupRepository = Symbol('CommunityGroupRepository');
+export const CommunityGroupMessageRepository = Symbol(
+  'CommunityGroupMessageRepository',
+);
 export const CommunityGroupMemberRepository = Symbol(
   'CommunityGroupMemberRepository',
 );

@@ -13,6 +13,8 @@ import multipart from '@fastify/multipart';
 
 import { randomBytes } from 'crypto';
 import passport from 'passport';
+import { REDIS_URL } from './modules/Realtime/redis';
+import { RedisIoAdapter } from './modules/Realtime/redis-io.adapter';
 import { ALLOWED_ORIGINS } from './shared/const';
 
 async function bootstrap() {
@@ -21,6 +23,8 @@ async function bootstrap() {
     AppModule,
     new FastifyAdapter({
       logger: true,
+      // Ghi hai dòng log cho mỗi request tốn CPU đáng kể; nginx đã ghi access log.
+      disableRequestLogging: process.env.LOG_REQUESTS !== 'true',
       keepAliveTimeout: 60000,
       requestTimeout: 65000,
       // Chỉ tin số proxy đứng trước (nginx). Tin tất cả thì client tự giả được
@@ -28,6 +32,8 @@ async function bootstrap() {
       trustProxy: (_address, hop) => hop < trustedProxyHops,
     }),
   );
+
+  if (REDIS_URL) app.useWebSocketAdapter(new RedisIoAdapter(app));
 
   const config = new DocumentBuilder()
     .setTitle('Fireant Stock API')

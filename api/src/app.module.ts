@@ -13,6 +13,8 @@ import { NewsModule } from './modules/News/news.module';
 import { StockRecommendationsModule } from './modules/StockRecommendation/stock-recommendations.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { REDIS_URL } from './modules/Realtime/redis';
+import { SharedThrottlerStorage } from './modules/Realtime/throttler-storage';
 import { AiStockModule } from './modules/AiStock/ai-stock.module';
 import { StockPredictionModule } from './modules/StockPrediction/stock-prediction.module';
 import { PremiumOrdersModule } from './modules/PremiumOrders/premium-orders.module';
@@ -45,10 +47,12 @@ import { PortfolioModule } from './modules/Portfolio/portfolio.module';
     PriceAlertsModule,
     NotificationsModule,
     PortfolioModule,
-    ScheduleModule.forRoot(),
+    // Chạy nhiều tiến trình api thì chỉ một tiến trình giữ việc định kỳ.
+    ...(process.env.RUN_JOBS === 'false' ? [] : [ScheduleModule.forRoot()]),
     // Chỉ các route gắn ThrottlerGuard (đăng nhập, AI, upload...) bị giới hạn.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 60 }],
+      storage: REDIS_URL ? new SharedThrottlerStorage() : undefined,
       errorMessage: 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.',
     }),
     // PayOSModule,

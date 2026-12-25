@@ -26,12 +26,13 @@ import {
   toCommunityMember,
 } from './community-member';
 import { CommunityAccessService } from './community-access.service';
-import { CommunityRealtimeService } from './community-realtime.service';
-import { ServerEvent } from './community.events';
+import { RealtimeService } from '../Realtime/realtime.service';
+import { ServerEvent } from '../Realtime/realtime.events';
 
 const PREVIEW_LENGTH = 120;
 const MEMBER_SEARCH_LIMIT = 20;
 const DEFAULT_PAGE_SIZE = 30;
+const MAX_CONVERSATIONS = 200;
 
 const ok = <T>(message: string, data: T): BaseResDataI<T> => ({
   status: HttpStatusCode.OK,
@@ -52,7 +53,7 @@ export interface MessageView {
 
 export interface ConversationView {
   id: number;
-  partner: CommunityMember & { online: boolean };
+  partner: CommunityMember;
   lastMessagePreview: string | null;
   lastSenderId: number | null;
   lastMessageAt: Date | null;
@@ -88,7 +89,7 @@ export class CommunityMessagesService {
     private readonly messageRepo: Repository<CommunityMessageEntity>,
     @Inject(UsersRepository)
     private readonly usersRepo: Repository<UsersEntities>,
-    private readonly realtime: CommunityRealtimeService,
+    private readonly realtime: RealtimeService,
     private readonly access: CommunityAccessService,
   ) {}
 
@@ -106,17 +107,18 @@ export class CommunityMessagesService {
       qb.andWhere(
         new Brackets((where) =>
           where
-            .where('LOWER(user.fullName) LIKE :term', { term: `%${term}%` })
-            .orWhere('LOWER(user.username) LIKE :term', { term: `%${term}%` }),
+            .where('LOWER(user.fullName) LIKE :term', {
+              term: `%${term.replace(/[\\%_]/g, '\\$&')}%`,
+            })
+            .orWhere('LOWER(user.username) LIKE :term', {
+              term: `%${term.replace(/[\\%_]/g, '\\$&')}%`,
+            }),
         ),
       );
     }
 
     const users = await qb.getMany();
-    return ok(
-      'Danh sách thành viên',
-      users.map((user) => this.withPresence(toCommunityMember(user))),
-    );
+    return ok('Danh sách thành viên', users.map(toCommunityMember));
   }
 
   async listConversations(userId: number) {
@@ -129,6 +131,7 @@ export class CommunityMessagesService {
       )
       .orderBy('conversation.lastMessageAt', 'DESC', 'NULLS LAST')
       .addOrderBy('conversation.id', 'DESC')
+      .take(MAX_CONVERSATIONS)
       .getMany();
 
     const [members, unread] = await Promise.all([
@@ -374,15 +377,11 @@ export class CommunityMessagesService {
   ): ConversationView {
     return {
       id: conversation.id,
-      partner: this.withPresence(partner),
+      partner,
       lastMessagePreview: conversation.lastMessagePreview ?? null,
       lastSenderId: conversation.lastSenderId ?? null,
       lastMessageAt: conversation.lastMessageAt ?? null,
       unreadCount: unread.get(conversation.id) ?? 0,
     };
-  }
-
-  private withPresence(member: CommunityMember) {
-    return { ...member, online: this.realtime.isOnline(member.id) };
   }
 }

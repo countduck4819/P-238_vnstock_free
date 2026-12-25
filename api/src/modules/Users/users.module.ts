@@ -8,6 +8,7 @@ import {
   UserSessionsRepository,
   UsersServiceToken,
 } from 'src/shared';
+import { RealtimeModule } from '../Realtime/realtime.module';
 import { PasswordResetEntity } from './password-reset.entities';
 import { UserSessionEntity } from './user-session.entities';
 import { UsersController } from './users.controller';
@@ -21,7 +22,7 @@ const repository = (token: symbol, entity: EntityTarget<ObjectLiteral>) => ({
 });
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, RealtimeModule],
   controllers: [UsersController],
   providers: [
     repository(UsersRepository, UsersEntities),

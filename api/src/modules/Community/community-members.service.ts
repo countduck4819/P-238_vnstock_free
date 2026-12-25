@@ -16,11 +16,12 @@ import {
   UsersRepository,
 } from 'src/shared';
 import { ok } from 'src/shared/common/response';
+import { ShortCache } from 'src/shared/common/short-cache';
 import { AuthUser } from 'src/shared/decorator/current-user.decorator';
 import { NotificationsService } from '../Notifications/notifications.service';
 import { UsersEntities } from '../Users/users.entities';
 import { MEMBER_COLUMNS, toCommunityMember } from './community-member';
-import { CommunityRealtimeService } from './community-realtime.service';
+import { RealtimeService } from '../Realtime/realtime.service';
 import { PageQueryDto } from './community.dto';
 import {
   CommunityBlockEntity,
@@ -32,9 +33,17 @@ import {
 const TOP_MEMBERS_LIMIT = 5;
 const TOP_MEMBERS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+interface TopMemberRow {
+  userId: number;
+  posts: number;
+  score: number;
+}
+
 /** Hồ sơ thành viên, theo dõi và chặn. */
 @Injectable()
 export class CommunityMembersService {
+  private readonly topRows = new ShortCache<TopMemberRow[]>(60_000);
+
   constructor(
     @Inject(UsersRepository)
     private readonly usersRepo: Repository<UsersEntities>,
@@ -48,7 +57,7 @@ export class CommunityMembersService {
     private readonly groupMemberRepo: Repository<CommunityGroupMemberEntity>,
     @Inject(NotificationsServiceToken)
     private readonly notifications: NotificationsService,
-    private readonly realtime: CommunityRealtimeService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async getProfile(memberId: number, viewer?: AuthUser) {
@@ -84,7 +93,7 @@ export class CommunityMembersService {
       ...toCommunityMember(user),
       bio: user.bio,
       joinedAt: user.createdAt,
-      online: this.realtime.isOnline(memberId),
+      online: await this.realtime.isOnline(memberId),
       stats: { posts, following, followers, groups },
       isFollowing,
       isBlocked,
@@ -192,9 +201,11 @@ export class CommunityMembersService {
 
   /** Người có nhiều lượt thích và bình luận nhất trong 30 ngày. */
   async topMembers(viewer?: AuthUser) {
-    const rows: { userId: number; posts: number; score: number }[] =
-      await this.postRepo.query(
-        `SELECT p."userId", COUNT(*)::int AS posts,
+    const rows = await this.topRows.get(
+      'all',
+      () =>
+        this.postRepo.query(
+          `SELECT p."userId", COUNT(*)::int AS posts,
                 SUM(p."likesCount" + 2 * p."commentsCount")::int AS score
          FROM community_posts p
          JOIN users u ON u.id = p."userId" AND u.active AND u."deletedAt" IS NULL
@@ -203,8 +214,9 @@ export class CommunityMembersService {
          GROUP BY p."userId"
          ORDER BY score DESC, posts DESC, p."userId"
          LIMIT $2`,
-        [new Date(Date.now() - TOP_MEMBERS_WINDOW_MS), TOP_MEMBERS_LIMIT],
-      );
+          [new Date(Date.now() - TOP_MEMBERS_WINDOW_MS), TOP_MEMBERS_LIMIT],
+        ) as Promise<TopMemberRow[]>,
+    );
     const ids = rows.map((row) => row.userId);
     const [members, followed] = await Promise.all([
       this.membersInOrder(ids),

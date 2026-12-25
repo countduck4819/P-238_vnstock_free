@@ -19,7 +19,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { CommunityPostKind } from 'src/shared';
+import { CommunityPostKind, GroupRole } from 'src/shared';
 
 export const POST_STANCES = ['BUY', 'SELL', 'HOLD', 'ANALYSIS'] as const;
 const trim = ({ value }: { value: unknown }) =>
@@ -170,6 +170,16 @@ export class GetCommunityPostsQueryDto extends PageQueryDto {
   @IsInt()
   authorId?: number;
 
+  @ApiProperty({
+    required: false,
+    description:
+      'Lấy bài cũ hơn bài có id này. Riêng feed popular phân trang bằng page',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  beforeId?: number;
+
   @ApiProperty({ required: false, description: 'Bài trong hội nhóm này' })
   @IsOptional()
   @Type(() => Number)
@@ -196,6 +206,52 @@ export class SaveGroupDto {
   @IsOptional()
   @IsBoolean()
   isPrivate?: boolean;
+
+  @ApiProperty({
+    required: false,
+    default: false,
+    description: 'Chỉ chủ nhóm và quản trị nhóm được nhắn trong phòng chat',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onlyManagersChat?: boolean;
+}
+
+export class UpdateGroupMemberDto {
+  @ApiProperty({ required: false, enum: GroupRole })
+  @IsOptional()
+  @IsEnum(GroupRole)
+  role?: GroupRole;
+
+  @ApiProperty({
+    required: false,
+    description: 'Số phút cấm nhắn tin và đăng bài; 0 = bỏ cấm',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(30 * 24 * 60, { message: 'Cấm nhắn tối đa 30 ngày' })
+  muteMinutes?: number;
+}
+
+export class TransferGroupDto {
+  @ApiProperty({ description: 'Thành viên trở thành chủ nhóm mới' })
+  @IsInt()
+  @Min(1)
+  userId: number;
+}
+
+export class ChatMuteDto {
+  @ApiProperty()
+  @IsBoolean()
+  muted: boolean;
+}
+
+export class ReadGroupChatDto {
+  @ApiProperty({ description: 'Tin nhắn mới nhất đã xem' })
+  @IsInt()
+  @Min(1)
+  messageId: number;
 }
 
 export class ListGroupsQueryDto extends PageQueryDto {

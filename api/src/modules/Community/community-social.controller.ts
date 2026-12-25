@@ -17,17 +17,24 @@ import type { AuthUser } from 'src/shared/decorator/current-user.decorator';
 import { CurrentUser } from 'src/shared/decorator/current-user.decorator';
 import { Public } from 'src/shared/decorator/is-public.decorator';
 import { Roles } from 'src/shared/decorator/roles.decorator';
+import { CommunityGroupChatService } from './community-group-chat.service';
 import { CommunityGroupsService } from './community-groups.service';
 import { CommunityMembersService } from './community-members.service';
 import { CommunityPollsService } from './community-polls.service';
 import { CommunityReportsService } from './community-reports.service';
 import {
+  ChatMuteDto,
   CreatePollDto,
   CreateReportDto,
+  GetMessagesQueryDto,
   ListGroupsQueryDto,
   PageQueryDto,
+  ReadGroupChatDto,
   ResolveReportDto,
   SaveGroupDto,
+  SendMessageDto,
+  TransferGroupDto,
+  UpdateGroupMemberDto,
   VotePollDto,
 } from './community.dto';
 
@@ -41,6 +48,7 @@ export class CommunitySocialController {
   constructor(
     private readonly members: CommunityMembersService,
     private readonly groups: CommunityGroupsService,
+    private readonly groupChat: CommunityGroupChatService,
     private readonly polls: CommunityPollsService,
     private readonly reports: CommunityReportsService,
   ) {}
@@ -128,6 +136,95 @@ export class CommunitySocialController {
   @Post('/groups')
   createGroup(@Body() dto: SaveGroupDto, @CurrentUser() user: AuthUser) {
     return this.groups.create(dto, user);
+  }
+
+  @Get('/group-chats')
+  groupChats(@CurrentUser() user: AuthUser) {
+    return this.groupChat.listChats(user.id);
+  }
+
+  @Get('/groups/:id/messages')
+  groupMessages(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: GetMessagesQueryDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groupChat.getMessages(user.id, id, query);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Post('/groups/:id/messages')
+  sendGroupMessage(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SendMessageDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groupChat.send(user.id, id, dto.content);
+  }
+
+  @Delete('/groups/:id/messages/:messageId')
+  removeGroupMessage(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('messageId', ParseIntPipe) messageId: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groupChat.remove(id, messageId, user);
+  }
+
+  @Post('/groups/:id/read')
+  readGroupChat(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReadGroupChatDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groupChat.markRead(user.id, id, dto.messageId);
+  }
+
+  @Put('/groups/:id/chat-mute')
+  muteGroupChat(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ChatMuteDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groupChat.setChatMuted(user.id, id, dto.muted);
+  }
+
+  @UseGuards(ThrottlerGuard)
+  @Post('/groups/:id/invites/:userId')
+  inviteMember(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) userId: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groups.invite(id, userId, user);
+  }
+
+  @Post('/groups/:id/bans/:userId')
+  banMember(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) userId: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groups.ban(id, userId, user);
+  }
+
+  @Post('/groups/:id/transfer')
+  transferGroup(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: TransferGroupDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groups.transfer(id, dto.userId, user);
+  }
+
+  @Put('/groups/:id/members/:userId')
+  updateMember(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() dto: UpdateGroupMemberDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.groups.updateMember(id, userId, dto, user);
   }
 
   @Public()

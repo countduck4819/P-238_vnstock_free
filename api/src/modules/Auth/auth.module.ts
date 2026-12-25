@@ -16,12 +16,14 @@ import { GoogleStrategy } from './google.strategy';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { JwtStrategy } from './jwt.strategy';
 import { MailService } from './mail.service';
+import { RealtimeModule } from '../Realtime/realtime.module';
 import { SessionService } from './session.service';
 
 @Module({
   imports: [
     DatabaseModule,
     UserModule,
+    RealtimeModule,
     PassportModule.register({ session: false }),
     JwtModule.registerAsync({
       useFactory: () => ({ secret: jwtSecret() }),
