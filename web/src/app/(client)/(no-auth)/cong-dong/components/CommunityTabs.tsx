@@ -20,7 +20,7 @@ export default function CommunityTabs() {
     return (
         <div className="border-b border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="mx-auto max-w-[1200px] px-4">
-                <nav aria-label="Cộng đồng" className="no-scrollbar flex gap-1 overflow-x-auto">
+                <nav aria-label="Cộng đồng" className="no-scrollbar flex overflow-x-auto sm:gap-1">
                     {tabs.map(({ label, href }) => {
                         const active =
                             pathname === href ||
@@ -31,7 +31,7 @@ export default function CommunityTabs() {
                                 href={href}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
-                                    "whitespace-nowrap border-b-2 px-3 py-3.5 text-sm font-semibold transition-colors",
+                                    "whitespace-nowrap border-b-2 px-2 py-3.5 text-sm sm:px-3 font-semibold transition-colors",
                                     active
                                         ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
                                         : "border-transparent text-slate-600 hover:text-indigo-600 dark:text-slate-300",

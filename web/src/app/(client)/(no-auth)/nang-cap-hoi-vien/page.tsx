@@ -1,15 +1,32 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Crown, ShieldCheck, CheckCircle2, Sparkles, Zap, ArrowRight, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/utils/axiosInstance";
+import { AccountType } from "@/store/users/user.reducer";
 import { useAuth } from "@/auth/AuthProvider";
 import { useRouter } from "next/navigation";
+import { formatVnd } from "@/share/components/market/format";
 
 export default function CheckoutPremiumPage() {
     const { user } = useAuth();
     const router = useRouter();
+    // Giá do máy chủ quyết định; chưa lấy được thì không cho mua.
+    const [price, setPrice] = useState<number | null>(null);
+    const isPremium = user?.accountType === AccountType.PREMIUM;
+    const [buying, setBuying] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        api.get("/premium-orders/price")
+            .then((res) => active && setPrice(res.data.data.price))
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const handleBuy = async () => {
         if (!user) {
@@ -17,12 +34,17 @@ export default function CheckoutPremiumPage() {
             return;
         }
 
-        const res = await api.post("/premium-orders");
-
-        const checkoutUrl =
-            res.data?.data?.payLink?.checkoutUrl || res.data?.checkoutUrl;
-
-        if (checkoutUrl) window.location.href = checkoutUrl;
+        setBuying(true);
+        try {
+            const res = await api.post("/premium-orders");
+            const checkoutUrl =
+                res.data?.data?.payLink?.checkoutUrl || res.data?.checkoutUrl;
+            if (checkoutUrl) window.location.href = checkoutUrl;
+        } catch {
+            // api đã hiện thông báo lỗi.
+        } finally {
+            setBuying(false);
+        }
     };
 
     return (
@@ -101,7 +123,7 @@ export default function CheckoutPremiumPage() {
                     </div>
 
                     <div className="text-4xl sm:text-5xl font-extrabold leading-none tracking-tight drop-shadow-sm font-mono">
-                        2.000đ
+                        {price === null ? "—" : formatVnd(price)}
                     </div>
 
                     <p className="text-xs sm:text-sm text-purple-100 font-medium mt-2">
@@ -143,9 +165,10 @@ export default function CheckoutPremiumPage() {
                 >
                     <Button
                         onClick={handleBuy}
+                        disabled={price === null || buying || isPremium}
                         className="w-full h-13 text-base sm:text-lg font-bold bg-gradient-to-r from-purple-600 via-indigo-600 to-indigo-700 hover:from-purple-700 hover:to-indigo-800 text-white shadow-xl shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:-translate-y-0.5 transition-all duration-200 rounded-xl cursor-pointer flex items-center justify-center gap-2"
                     >
-                        <span>Nâng cấp ngay</span>
+                        <span>{isPremium ? "Bạn đã là hội viên Premium" : buying ? "Đang tạo hóa đơn..." : "Nâng cấp ngay"}</span>
                         <ArrowRight className="w-5 h-5" />
                     </Button>
                 </motion.div>

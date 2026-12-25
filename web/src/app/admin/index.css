@@ -2,3 +2,12 @@
     background: #fff;
     color: #7c6bff;
 }
+
+/* Trang quản trị luôn nền tối, không theo chế độ sáng/tối của trang chính. */
+[data-sidebar="sidebar"] {
+    --sidebar: #140d24;
+    --sidebar-foreground: #e5e7eb;
+    --sidebar-accent: rgb(255 255 255 / 0.1);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgb(88 28 135 / 0.3);
+}

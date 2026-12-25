@@ -9,74 +9,6 @@ import { BadgeStatus } from "./BadgeStatus";
 import { StockRecommendationStatus } from "@/share/enum";
 import { Loader2, ArrowUpRight, Sparkles, TrendingUp, ShieldAlert, Target } from "lucide-react";
 
-// Dữ liệu khuyến nghị mẫu chất lượng cao khi chạy local hoặc database chưa có seed
-const DEFAULT_EXPERT_RECOMMENDATIONS = [
-    {
-        id: 1,
-        stock: {
-            code: "VND",
-            name: "Công ty Cổ phần Chứng khoán VNDIRECT",
-            exchange: "HOSE",
-        },
-        buyPrice: 15.80,
-        targetPrice: 20.00,
-        stopLossPrice: 14.00,
-        status: StockRecommendationStatus.ACTIVE,
-        note: "Cổ phiếu tích nền 5 tháng, lực cầu gia tăng mạnh tại vùng hỗ trợ MA50. Dòng tiền nhóm chứng khoán đang dẫn dắt thị trường bứt phá đỉnh ngắn hạn.",
-    },
-    {
-        id: 2,
-        stock: {
-            code: "SSI",
-            name: "Công ty Cổ phần Chứng khoán SSI",
-            exchange: "HOSE",
-        },
-        buyPrice: 28.50,
-        targetPrice: 34.00,
-        stopLossPrice: 26.50,
-        status: StockRecommendationStatus.ACTIVE,
-        note: "Thị phần môi giới tiếp tục dẫn đầu, thanh khoản thị trường cải thiện tạo đà tăng trưởng lợi nhuận cốt lõi trong quý tới.",
-    },
-    {
-        id: 3,
-        stock: {
-            code: "FPT",
-            name: "Công ty Cổ phần FPT",
-            exchange: "HOSE",
-        },
-        buyPrice: 132.00,
-        targetPrice: 155.00,
-        stopLossPrice: 124.00,
-        status: StockRecommendationStatus.ACTIVE,
-        note: "Mảng xuất khẩu phần mềm và chuyển đổi số AI duy trì tăng trưởng trên 25%/năm. Cổ phiếu phòng thủ cơ bản vững chắc nhất thị trường.",
-    },
-    {
-        id: 4,
-        stock: {
-            code: "HPG",
-            name: "Công ty Cổ phần Tập đoàn Hòa Phát",
-            exchange: "HOSE",
-        },
-        buyPrice: 27.20,
-        targetPrice: 32.50,
-        stopLossPrice: 25.50,
-        status: StockRecommendationStatus.ACTIVE,
-        note: "Kỳ vọng sản lượng từ đại dự án Dung Quất 2 thúc đẩy doanh thu, biên lợi nhuận thép xây dựng phục hồi mạnh.",
-    },
-    {
-        id: 5,
-        stock: {
-            code: "MWG",
-            name: "Công ty Cổ phần Đầu tư Thế Giới Di Động",
-            exchange: "HOSE",
-        },
-        buyPrice: 62.00,
-        targetPrice: 75.00,
-        stopLossPrice: 58.00,
-        status: StockRecommendationStatus.ACTIVE,
-        note: "Bách Hóa Xanh bắt đầu đóng góp lợi nhuận ròng, chuỗi Thegioididong và Dienmayxanh tối ưu chi phí thành công.",
-    },
-];
 
 export default function ExpertRecommendations() {
     const dispatch = useAppDispatch();
@@ -95,13 +27,7 @@ export default function ExpertRecommendations() {
         dispatch(fetchStockRecsQuery({ page: 1, limit: 10 }));
     }, [dispatch]);
 
-    // Lựa chọn dữ liệu hiển thị (ưu tiên dữ liệu Redux/DB, fallback sang mock mẫu)
-    const displayList = useMemo(() => {
-        if (Array.isArray(data) && data.length > 0) {
-            return data;
-        }
-        return DEFAULT_EXPERT_RECOMMENDATIONS;
-    }, [data]);
+    const displayList = useMemo(() => (Array.isArray(data) ? data : []), [data]);
 
     // 🔥 Lấy giá nến realtime từng mã
     useEffect(() => {
@@ -129,6 +55,14 @@ export default function ExpertRecommendations() {
                 <Loader2 className="w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
                 <p className="text-xs font-medium">Đang tải dữ liệu khuyến nghị chuyên gia...</p>
             </div>
+        );
+    }
+
+    if (displayList.length === 0) {
+        return (
+            <p className="rounded-2xl border border-slate-200/80 bg-white py-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                Hiện chưa có khuyến nghị nào.
+            </p>
         );
     }
 

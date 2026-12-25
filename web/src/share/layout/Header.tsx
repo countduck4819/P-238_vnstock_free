@@ -70,22 +70,22 @@ export default function Header() {
         backdrop-blur-md bg-white/90 dark:bg-slate-950/90 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors duration-200
       "
         >
-            <div className="max-w-[95vw] 2xl:max-w-[1600px] mx-auto h-[4.1rem] sm:h-[4.5rem] flex items-center justify-between px-3 sm:px-6">
+            <div className="max-w-[95vw] 2xl:max-w-[1600px] mx-auto h-[4.1rem] sm:h-[4.5rem] flex items-center justify-between gap-4 px-3 sm:px-6">
                 {/* LEFT: Logo & Desktop Nav */}
-                <div className="flex items-center gap-6 lg:gap-8 xl:gap-9">
+                <div className="flex shrink-0 items-center gap-3 2xl:gap-9">
                     <Link href="/home" className="flex items-center shrink-0 pr-2">
                         <BrandLogo size="md" />
                     </Link>
 
                     {/* Desktop Navigation Links */}
-                    <nav className="hidden lg:flex items-center gap-1.5 xl:gap-2 text-[14.5px] sm:text-[15px]">
+                    <nav className="hidden lg:flex items-center gap-0.5 2xl:gap-2 text-[13.5px] 2xl:text-[15px]">
                         {NAV_ITEMS.map((item) => {
                             const isActive = isLinkActive(item);
                             return (
                                 <Link
                                     key={item.href}
                                     href={item.href}
-                                    className={`relative px-3.5 py-1.5 rounded-xl transition-all duration-200 whitespace-nowrap flex items-center gap-2 ${
+                                    className={`relative px-2 2xl:px-3.5 py-1.5 rounded-xl transition-all duration-200 whitespace-nowrap flex items-center gap-2 ${
                                         isActive
                                             ? "text-indigo-600 dark:text-white font-bold bg-indigo-500/10 dark:bg-indigo-500/20 shadow-xs border border-indigo-500/25 dark:border-indigo-500/35"
                                             : "hover:text-indigo-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-medium"
@@ -102,9 +102,9 @@ export default function Header() {
                 </div>
 
                 {/* RIGHT: Search + Theme + Notifications + User Profile */}
-                <div className="flex items-center gap-1.5 sm:gap-3">
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
                     {/* SearchBox (Desktop & Tablet) */}
-                    <div className="hidden md:block">
+                    <div className="hidden min-w-0 md:block lg:hidden xl:block">
                         <SearchBox />
                     </div>
 

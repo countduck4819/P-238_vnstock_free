@@ -1,30 +1,29 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import CountUp from "react-countup";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { fetchStocks } from "@/store/stock-symbols/stock-symbols.api";
 import { fetchAllNewsForVNINDEX } from "@/store/news/news.api";
 
-// Redux
+import { api } from "@/utils/axiosInstance";
 
 export default function AdminWelcomePage() {
     const dispatch = useAppDispatch();
 
     // Lấy số liệu từ store
     const stocks = useAppSelector((state) => state.stockSymbols.stocksFullList);
-    const newsTotal = useAppSelector(
-        (state) => state.news.vnindexMeta?.total || 1205
-    );
-
-    // Giả sử user chưa có API → tạm để 0
-    const totalUsers = 4819;
+    const newsTotal = useAppSelector((state) => state.news.vnindexMeta?.total ?? 0);
+    const [totalUsers, setTotalUsers] = useState(0);
 
     useEffect(() => {
         dispatch(fetchStocks());
         dispatch(fetchAllNewsForVNINDEX({ page: 1, limit: 10 }));
-    }, []);
+        api.get("/users/query", { params: { page: 1, limit: 1 } })
+            .then((res) => setTotalUsers(res.data.meta.total))
+            .catch(() => {});
+    }, [dispatch]);
 
     return (
         <div className="w-full h-full px-8 py-10 text-white">
@@ -55,7 +54,7 @@ export default function AdminWelcomePage() {
                     <h3 className="text-xl font-semibold mb-1">Người dùng</h3>
 
                     <p className="text-3xl font-bold text-purple-300">
-                        <CountUp end={totalUsers} duration={6} separator="," />
+                        <CountUp end={totalUsers} duration={1} separator="," />
                     </p>
 
                     <p className="text-gray-400 mt-1 text-sm">
@@ -70,7 +69,7 @@ export default function AdminWelcomePage() {
                     <p className="text-3xl font-bold text-purple-300">
                         <CountUp
                             end={stocks.length}
-                            duration={5}
+                            duration={1}
                             separator=","
                         />
                     </p>
@@ -85,7 +84,7 @@ export default function AdminWelcomePage() {
                     <h3 className="text-xl font-semibold mb-1">Tin tức</h3>
 
                     <p className="text-3xl font-bold text-purple-300">
-                        <CountUp end={newsTotal} duration={5} separator="," />
+                        <CountUp end={newsTotal} duration={1} separator="," />
                     </p>
 
                     <p className="text-gray-400 mt-1 text-sm">Tin thị trường</p>

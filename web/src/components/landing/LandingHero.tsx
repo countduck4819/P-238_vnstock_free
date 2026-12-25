@@ -287,7 +287,7 @@ export default function LandingHero() {
                                         </div>
                                         <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
                                             <Clock className="w-3 h-3" />
-                                            <span>Khớp lệnh liên tục • HSX</span>
+                                            <span>Ví dụ minh họa</span>
                                         </div>
                                     </div>
 
@@ -420,7 +420,7 @@ export default function LandingHero() {
 
                             {/* Card Footer Link */}
                             <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs">
-                                <span className="text-slate-500">Mẫu dữ liệu thực tế thời gian thực</span>
+                                <span className="text-slate-500">Số liệu minh họa, không phải giá thật</span>
                                 <Link
                                     href={`/ma-chung-khoan/${selectedTicker.toLowerCase()}`}
                                     className="font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 group"

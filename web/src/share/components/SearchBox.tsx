@@ -170,7 +170,8 @@ export default function SearchBox() {
                     setOpen(true);
                 }}
                 onFocus={() => setOpen(true)}
-                placeholder="Nhập mã hoặc tên công ty..."
+                aria-label="Tìm mã hoặc tên công ty"
+                placeholder="Tìm mã, công ty"
                 className="pr-8 bg-white/90 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl"
                 autoComplete="off"
             />
