@@ -44,7 +44,7 @@
     "class-validator": "^0.14.4",
     "cloudinary": "^2.12.1",
     "groq-sdk": "^0.35.0",
-    "ioredis": "^6.2.0",
+    "ioredis": "^5.11.1",
     "nodemailer": "^11.1.0",
     "passport": "^0.7.0",
     "passport-facebook": "^3.0.0",
